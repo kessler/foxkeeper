@@ -1,0 +1,150 @@
+import Foundation
+import Testing
+@testable import FoxkeeperCore
+
+/// Runs a real, headless Firefox on a throwaway profile in a temporary home folder. `make e2e`.
+final class HeadlessFirefox {
+    let process = Process()
+    private var fd: Int32 = -1
+    private var buffer: [UInt8] = []
+    private var nextID = 0
+
+    struct Failure: Error, CustomStringConvertible { var description: String }
+
+    init(_ profile: FirefoxProfile, home: URL, port: UInt16) throws {
+        // Marionette, Firefox's own test interface, takes its port from a pref.
+        process.executableURL = URL(filePath: "/Applications/Firefox.app/Contents/MacOS/firefox")
+        process.arguments = ["--headless", "--new-instance", "--marionette", "--profile", profile.directory.path]
+        process.environment = ProcessInfo.processInfo.environment.merging(
+            ["CFFIXED_USER_HOME": home.path, "HOME": home.path, "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"]) { $1 }
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        var address = sockaddr_in(sin_len: UInt8(MemoryLayout<sockaddr_in>.size), sin_family: sa_family_t(AF_INET), sin_port: port.bigEndian,
+                                  sin_addr: in_addr(s_addr: inet_addr("127.0.0.1")), sin_zero: (0, 0, 0, 0, 0, 0, 0, 0))
+        for _ in 0..<150 {
+            fd = socket(AF_INET, SOCK_STREAM, 0)
+            let rc = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
+            if rc == 0 { break }
+            close(fd)
+            fd = -1
+            usleep(200_000)
+        }
+        guard fd >= 0 else { process.terminate(); throw Failure(description: "Firefox didn't start") }
+        var timeout = timeval(tv_sec: 30, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        _ = try receive()
+        _ = try command("WebDriver:NewSession", [:])
+        _ = try command("Marionette:SetContext", ["value": "chrome"])
+    }
+
+    func js(_ script: String) throws -> Any? {
+        (try command("WebDriver:ExecuteScript", ["script": script, "args": [String](), "sandbox": "system"]) as? [String: Any])?["value"]
+    }
+
+    func quit() throws {
+        _ = try command("Marionette:Quit", ["flags": ["eAttemptQuit"]])
+        close(fd)
+        process.waitUntilExit()
+    }
+
+    private func command(_ name: String, _ params: [String: Any]) throws -> Any? {
+        nextID += 1
+        let body = try JSONSerialization.data(withJSONObject: [0, nextID, name, params])
+        let message = Array("\(body.count):".utf8) + body
+        guard send(fd, message, message.count, 0) == message.count else { throw Failure(description: "can't send") }
+        guard let reply = try receive() as? [Any], reply.count == 4 else { throw Failure(description: "bad reply") }
+        if let e = reply[2] as? [String: Any] { throw Failure(description: "\(name): \(e["message"] ?? e)") }
+        return reply[3]
+    }
+
+    private func receive() throws -> Any {
+        func more() throws {
+            var chunk = [UInt8](repeating: 0, count: 65536)
+            let n = recv(fd, &chunk, chunk.count, 0)
+            guard n > 0 else { throw Failure(description: "Firefox stopped answering") }
+            buffer += chunk[..<n]
+        }
+        while !buffer.contains(UInt8(ascii: ":")) { try more() }
+        let colon = buffer.firstIndex(of: UInt8(ascii: ":"))!
+        let length = Int(String(decoding: buffer[..<colon], as: UTF8.self))!
+        buffer.removeSubrange(...colon)
+        while buffer.count < length { try more() }
+        defer { buffer.removeSubrange(..<length) }
+        return try JSONSerialization.jsonObject(with: Data(buffer[..<length]))
+    }
+
+    deinit { if process.isRunning { process.terminate() } }
+}
+
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["FOXKEEPER_E2E"] == "1"))
+struct FirefoxE2ETests {
+    @Test func settingsAndShortcutsReachFirefoxAndComeBackOut() throws {
+        let h = try TempHome()
+        let p = try h.makeProfile("e2e.work", prefs: "user_pref(\"marionette.port\", 2951);\nuser_pref(\"layout.spellcheckDefault\", 2);\n")
+        try h.register([(p, "Work")])
+        let engine = Engine(paths: h.paths, defaults: try FirefoxDefaults.read(app: URL(filePath: "/Applications/Firefox.app")))
+        func one() throws -> ProfileSnapshot { try #require(try engine.load().profiles.first) }
+        let read = "const n = arguments0; const b = Services.prefs; switch (b.getPrefType(n)) { case 128: return b.getBoolPref(n); case 64: return b.getIntPref(n); case 32: return b.getStringPref(n); } return null;"
+        func pref(_ f: HeadlessFirefox, _ name: String) throws -> PrefValue? {
+            switch try f.js(read.replacingOccurrences(of: "arguments0", with: PrefValue.quote(name))) {
+            case let n as NSNumber where CFGetTypeID(n) == CFBooleanGetTypeID(): return .bool(n.boolValue)
+            case let n as NSNumber: return .int(n.int32Value)
+            case let s as String: return .string(s)
+            default: return nil
+            }
+        }
+
+        try h.write("user_pref(\"browser.uidensity\", 1);\nuser_pref(\"browser.urlbar.trimURLs\", false);\nuser_pref(\"layout.spellcheckDefault\", 0);\n", h.paths.master)
+        try h.write("user_pref(\"browser.uidensity\", 2);\n", h.override("Work"))
+        try h.write("{\"toggleSidebarKb\":{\"modifiers\":\"control\",\"key\":\"S\"}}", h.paths.masterShortcuts)
+        var s = try one()
+        try engine.apply(s)
+        #expect(try engine.applyShortcuts(s))
+
+        // 1. Firefox takes the settings and shortcuts, and telemetry is off.
+        var f = try HeadlessFirefox(p, home: h.paths.home, port: 2951)
+        #expect(try pref(f, "browser.uidensity") == .int(2), "the override wins")
+        #expect(try pref(f, "browser.urlbar.trimURLs") == .bool(false))
+        #expect(try pref(f, "layout.spellcheckDefault") == .int(0))
+        for (name, off) in KnownPrefs.telemetryOff { #expect(try pref(f, name) == off, "\(name)") }
+        usleep(1_500_000)
+        let sidebarKey = "const k = window.document.getElementById('toggleSidebarKb'); return k.getAttribute('modifiers') + '+' + k.getAttribute('key');"
+        #expect(try f.js(sidebarKey) as? String == "control+S")
+        s = try one()
+        #expect(s.runningPID == f.process.processIdentifier)
+        #expect(s.startedSinceApply)
+        #expect(s.status("browser.uidensity") == .inSync)
+        #expect(s.status("browser.urlbar.trimURLs") == .inSync)
+        #expect(s.shortcuts == .inSync)
+        // Marionette itself changes these defaults to "off", so Firefox doesn't store them here.
+        let changedByMarionette: Set = ["datareporting.healthreport.uploadEnabled", "datareporting.usage.uploadEnabled"]
+        let odd = s.names.subtracting(changedByMarionette).filter { ![.inSync, .unknown].contains(s.status($0)) }
+        #expect(odd.isEmpty, "\(odd.map { ($0, s.status($0)) })")
+
+        // 2. A change made in Firefox shows up while it runs.
+        _ = try f.js("Services.prefs.setIntPref('browser.uidensity', 1);")
+        usleep(1_200_000)
+        #expect(try one().status("browser.uidensity") == .changedInFirefox(.int(1)))
+
+        // 3. Dropping settings while it runs leaves prefs.js alone until it quits.
+        try h.write("", h.paths.master)
+        try h.write("user_pref(\"browser.uidensity\", 2);\n", h.override("Work"))
+        let before = try h.read(p.prefsJS)
+        try engine.apply(one())
+        #expect(try h.read(p.prefsJS) == before)
+        #expect(try one().cleanupCount == 2)
+        try f.quit()
+        #expect(try engine.finishWaitingChanges(p))
+        #expect(try one().cleanupCount == 0)
+
+        // 4. Next start: dropped settings are back to what they were, the override is enforced again.
+        f = try HeadlessFirefox(p, home: h.paths.home, port: 2951)
+        #expect(try pref(f, "browser.uidensity") == .int(2))
+        #expect(try pref(f, "browser.urlbar.trimURLs") == .bool(true))
+        #expect(try pref(f, "layout.spellcheckDefault") == .int(2))
+        try f.quit()
+    }
+}
