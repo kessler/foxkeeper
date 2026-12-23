@@ -103,6 +103,17 @@ final class TempHome {
         #expect(d.values["privacy.query_stripping.enabled"] == nil, "compiled-in defaults are unknown")
     }
 
+    @Test func importHidesLeftoversButNotRealSettings() {
+        for n in ["browser.crashReports.cleanupCheck.lastDate", "browser.download.viewableInternally.typeWasRegistered.jxl", "browser.startup.lastColdStartupCheck",
+                  "network.cookie.validation.lastEpoch", "browser.urlbar.lastUrlbarSearchSeconds", "devtools.toolbox.footer.height"] {
+            #expect(KnownPrefs.looksLikeState(n), "\(n)")
+        }
+        for n in ["browser.contentblocking.category", "browser.startup.page", "browser.startup.homepage", "sidebar.verticalTabs", "network.trr.mode",
+                  "signon.rememberSignons", "privacy.trackingprotection.enabled", "browser.toolbars.bookmarks.visibility"] {
+            #expect(!KnownPrefs.looksLikeState(n), "\(n)")
+        }
+    }
+
     @Test func telemetryListIsNotTreatedAsInternal() {
         for name in KnownPrefs.telemetryOff.keys { #expect(!KnownPrefs.isInternal(name), "\(name)") }
         #expect(KnownPrefs.isInternal("toolkit.profiles.storeID"))

@@ -54,20 +54,22 @@ public enum KnownPrefs {
     }
 
     /// Settings that lower security. Import suggests keeping these to one profile.
-    public static func weakensSecurity(_ name: String) -> Bool { name.hasPrefix("browser.safebrowsing.") }
+    public static func weakensSecurity(_ name: String) -> Bool {
+        name.hasPrefix("browser.safebrowsing.") || name.hasPrefix("urlclassifier.")
+    }
 
     /// Counters, dates, caches and window state that Firefox writes for itself. Only used to tidy the import list.
     public static func looksLikeState(_ name: String) -> Bool {
         if isInternal(name) { return true }
         let prefixes = ["app.normandy.", "app.update.background.", "app.update.download.", "app.update.elevate.", "app.update.lockedOut.",
-                        "browser.bookmarks.", "browser.contentblocking.category", "browser.contextual-services.", "browser.engagement.",
+                        "browser.bookmarks.", "browser.contextual-services.", "browser.engagement.", "browser.download.viewableInternally.",
                         "browser.ipProtection.", "browser.laterrun.", "browser.launcherProcess.", "browser.migration.", "browser.ml.linkPreview.onboarding",
-                        "browser.newtabpage.activity-stream.impressionId", "browser.newtabpage.pinned", "browser.newtabpage.storageVersion",
+                        "browser.newtabpage.activity-stream.impressionId", "browser.newtabpage.pinned", "browser.newtabpage.activity-stream.telemetry.", "browser.newtabpage.storageVersion",
                         "browser.pageActions.", "browser.pagethumbnails.", "browser.proton.", "browser.region.", "browser.rights.",
                         "browser.safebrowsing.provider.", "browser.search.region", "browser.search.totalSearches", "browser.sessionstore.upgradeBackup",
-                        "browser.shell.didSkip", "browser.shell.mostRecent", "browser.slowStartup.", "browser.tabs.splitview.hasUsed", "browser.theme.",
+                        "browser.search.serpEventTelemetryCategorization.", "browser.shell.didSkip", "browser.shell.mostRecent", "browser.slowStartup.", "browser.startup.couldRestoreSession.", "browser.tabs.splitview.hasUsed", "browser.theme.",
                         "browser.toolbarbuttons.introduced.", "browser.topsites.contile.", "browser.uiCustomization.", "browser.urlbar.placeholderName",
-                        "captchadetection.", "devtools.toolsidebar-", "distribution.", "doh-rollout.", "dom.push.userAgentID",
+                        "captchadetection.", "devtools.toolsidebar-", "devtools.toolbox.", "dom.forms.autocomplete.formautofill", "extensions.pictureinpicture.", "distribution.", "doh-rollout.", "dom.push.userAgentID",
                         "extensions.activeThemeID", "extensions.blocklist.", "extensions.databaseSchema", "extensions.getAddons.", "extensions.last",
                         "extensions.pendingOperations", "extensions.quarantinedDomains.list", "extensions.signatureCheckpoint",
                         "extensions.systemAddonSet", "extensions.ui.", "extensions.webcompat.", "extensions.webextensions.",
@@ -78,7 +80,7 @@ public enum KnownPrefs {
         if prefixes.contains(where: name.hasPrefix) { return true }
         let parts = ["hasmigrated", "migration", "timesshown", "firstcontentshown", "first-seen", "has-used", "lastupdate", "last_update",
                      "nextupdatetime", "impression", "timestamp", "lastchecked", "ever_enabled", "everopened", "panelaccessed", "dismissed",
-                     "hasuserinteracted", "restoreattempts", "lastappversion", "lastdailynotification", "cachevalidfor", "lastdir"]
+                     "hasuserinteracted", "restoreattempts", "lastappversion", "lastdailynotification", "cachevalidfor", "lastdir", "lastdate", "lastepoch", "lastcoldstartup", "searchseconds"]
         let lower = name.lowercased()
         return parts.contains(where: lower.contains)
     }

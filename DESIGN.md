@@ -1,6 +1,6 @@
 # Firefox Profiles UX — Design
 
-Status: draft · macOS only · Firefox 162 · Pointsman PRs open, settings app not started
+Status: draft · macOS only · Firefox 162 · Pointsman PRs open, Foxkeeper's core built
 
 Markers: ✅ verified (source, docs or tested) · ⚠️ unverified.
 
@@ -114,13 +114,15 @@ The other shared prefs are shown as "managed by Firefox" and left alone.
 
 In build order:
 
-1. **Core:** profile list, master and override files, apply, changes made inside Firefox, telemetry always off.
+1. **Core (built):** profile list, master and override files, editing in the app, import from a tuned profile, apply, changes made inside Firefox, telemetry always off, shared keyboard shortcuts. `prefs.js` is backed up before every change.
 2. **Undo:** back up a profile's settings files before each apply, and roll back to any backup. Settings files only, never the whole profile, so no extra copies of cookies or logins are made.
 3. **Restart to apply:** show how many changes are waiting per profile, with "restart now" or "when I next quit". The app quits that profile, writes the files and starts it again. ✅ The holder of the lock on `.parentlock` (`fcntl` `F_GETLK`) is the profile's process, however it was started; quit it with `NSRunningApplication.terminate()`, which saves settings and leaves other profiles running. Never use `SIGTERM`, which kills it. If the profile doesn't have **Open previous windows and tabs** on (`browser.startup.page` = 3), warn before restarting that its tabs won't come back. No other tab handling.
 4. **Use Firefox's default:** an override can opt out of a master setting.
 5. **Setting explainer:** the user's own note, Mozilla's description, the default, and flags when a Firefox update removes a setting or changes its default. Many prefs aren't in Mozilla's lists: say "not listed", never "dead".
 6. **Set once, don't enforce:** write a starting value to a closed profile's `prefs.js` one time, then leave it alone.
-7. **Shared shortcuts and styling:** `customKeys.json` and the `chrome/` folder from master, with a per-profile choice. Written only while the profile is closed.
+7. **Shared styling:** the `chrome/` folder from master, with a per-profile choice. Written only while the profile is closed.
+
+Shortcuts are one file for all profiles, `~/.config/foxkeeper/customKeys.json`. Shortcuts set inside a profile are never replaced without asking.
 
 **Later:** throwaway test profiles created from master.
 

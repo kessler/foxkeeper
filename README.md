@@ -8,7 +8,24 @@ profile's `user.js` from them, which Firefox reads when that profile starts. Tel
 ```
 ~/.config/foxkeeper/master.js            settings for every profile
 ~/.config/foxkeeper/profiles/<name>.js   only what differs in that profile
+~/.config/foxkeeper/customKeys.json      keyboard shortcuts for every profile
 ```
+
+Edit them in the app or in your own editor. They use Firefox's `user.js` syntax, plus one function:
+
+```js
+user_pref("browser.uidensity", 1);       // enforced each time the profile starts
+firefox_default("browser.uidensity");    // in a profile's file: ignore master, use Firefox's default
+```
+
+## First use
+
+1. **Import…** settings and shortcuts from the profile you already tuned. This only fills in the files above.
+2. **Apply** to one profile, restart that profile, and check it.
+3. Apply to the rest. Closed profiles pick the settings up when you next open them.
+
+Before Foxkeeper changes a profile's `prefs.js` or shortcuts, it keeps a copy in
+`~/Library/Application Support/Foxkeeper/Backups`.
 
 Status: in development. See [DESIGN.md](DESIGN.md) for how it works and why.
 
@@ -20,4 +37,7 @@ Needs macOS 26, Xcode and an Apple Development certificate (Xcode › Settings �
 make install   # build, sign, install to /Applications and start
 make test      # unit tests
 make e2e       # tests against a real, headless Firefox with throwaway profiles
+
+# try the app on made-up data in another home folder
+FOXKEEPER_HOME=/tmp/demo build/Foxkeeper.app/Contents/MacOS/Foxkeeper
 ```
