@@ -18,6 +18,8 @@ public struct ProfileSnapshot: Equatable, Sendable, Identifiable {
     public var resetsDone: Set<String>
     var cleanupNames: Set<String>
     public var shortcuts: Shortcuts.Status
+    /// The profile's own custom shortcuts.
+    public var ownShortcuts: Shortcuts?
     public var defaults: FirefoxDefaults
 
     public var applied: [String: PrefValue] { if case .ours(let v) = userJS { return v }; return [:] }
@@ -77,6 +79,7 @@ public struct Engine: Sendable {
                           shared: [String: PrefValue]) throws -> ProfileSnapshot {
         let url = paths.overrides.appending(path: state.overrideFile ?? "")
         let override = try file(url, .override)
+        let keys = try Shortcuts.read(p.customKeys)
         let start = ProfileLock.lastStart(of: p), applied = modificationDate(p.userJS)
         return ProfileSnapshot(
             profile: p, overrideURL: url, override: override,
@@ -86,7 +89,8 @@ public struct Engine: Sendable {
             shared: shared, runningPID: try ProfileLock.owner(of: p),
             startedSinceApply: start.flatMap { s in applied.map { s > $0 } } ?? false,
             cleanupCount: state.cleanup.count, resetsDone: state.resets, cleanupNames: Set(state.cleanup.keys),
-            shortcuts: Shortcuts.status(master: masterShortcuts, profile: try Shortcuts.read(p.customKeys), applied: state.shortcuts, pending: state.shortcutsPending),
+            shortcuts: Shortcuts.status(master: masterShortcuts, profile: keys, applied: state.shortcuts, pending: state.shortcutsPending),
+            ownShortcuts: keys,
             defaults: defaults)
     }
 

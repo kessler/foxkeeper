@@ -208,3 +208,35 @@ extension TempHome {
         try body()
     }
 }
+
+extension EngineTests {
+    @Test func importSortsATunedProfile() throws {
+        try h.write("""
+        user_pref("tuned", true);
+        user_pref("known", true);
+        user_pref("browser.safebrowsing.malware.enabled", false);
+        user_pref("toolkit.telemetry.cachedClientID", "secret");
+        user_pref("toolkit.telemetry.unified", true);
+        user_pref("services.sync.lastPing", 1);
+        user_pref("in.master", 1);
+        """, p.prefsJS)
+        try h.write("user_pref(\"in.master\", 2);\n", h.paths.master)
+        let s = try engine.load()
+        let c = Importer.candidates(s.profiles[0], master: s.master)
+        #expect(c.map(\.name) == ["browser.safebrowsing.malware.enabled", "services.sync.lastPing", "tuned"])
+        #expect(c.map(\.target) == [.thisProfile, .skip, .master])
+        try engine.importSettings(c, from: s.profiles[0])
+        let after = try engine.load()
+        #expect(after.master.entries == ["in.master": .value(.int(2)), "tuned": .value(.bool(true))])
+        #expect(after.profiles[0].override.entries == ["browser.safebrowsing.malware.enabled": .value(.bool(false))])
+    }
+
+    @Test func movingToMasterRemovesTheOverride() throws {
+        try h.write("user_pref(\"a\", 7);\n", h.override("Work"))
+        try engine.moveToMaster("a", .int(7), from: one())
+        let s = try engine.load()
+        #expect(s.master.entries["a"] == .value(.int(7)))
+        #expect(s.profiles[0].override.entries.isEmpty)
+        #expect(s.profiles[0].settings.values["a"] == .int(7))
+    }
+}
