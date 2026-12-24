@@ -23,6 +23,14 @@ import FoxkeeperCore
         var frame: NSRect { call("accessibilityFrame") { $0.accessibilityFrame() } ?? .zero }
         var isEnabled: Bool { call("isAccessibilityEnabled") { $0.isAccessibilityEnabled() } ?? true }
 
+        /// Presses the control the way assistive apps do, which also works while another app is in front.
+        /// macOS ignores the first mouse click on a background window.
+        func press() async {
+            if call("accessibilityPerformPress", { $0.accessibilityPerformPress() }) == true {
+                try? await Task.sleep(for: .milliseconds(500))
+            } else { await click() }
+        }
+
         /// A real mouse click in the middle of the element.
         func click() async {
             let p = window.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY))
@@ -81,7 +89,7 @@ import FoxkeeperCore
             check(false, "find “\(text)”")
             return
         }
-        await e.click()
+        await e.press()
     }
 
     private static func choose(_ item: String, inPopUpShowing current: String) async {
@@ -117,6 +125,12 @@ import FoxkeeperCore
         guard let (t, r, c) = cell(setting, column), let w = t.window else { check(false, "find the cell for \(setting) in \(column)"); return }
         t.scrollRowToVisible(r)
         try? await Task.sleep(for: .milliseconds(400))
+        func button(_ e: Element, _ d: Int) -> Element? { e.role == "AXButton" ? e : d > 12 ? nil : e.children.lazy.compactMap { button($0, d + 1) }.first }
+        if let v = t.view(atColumn: c, row: r, makeIfNecessary: true), let b = button(Element(object: v, window: w), 0) {
+            await b.press()
+            try? await Task.sleep(for: .milliseconds(300))
+            return
+        }
         let f = t.convert(t.frameOfCell(atColumn: c, row: r), to: nil), p = NSPoint(x: f.minX + 30, y: f.midY)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
@@ -196,7 +210,7 @@ import FoxkeeperCore
         NSApp.windows.first { $0.title == "Foxkeeper" }?.makeKey()
 
         // The Apply button inside Lab's card.
-        if let card = find("Profile Lab"), let apply = card.children.first(where: { $0.texts.contains("Apply") }) { await apply.click() } else { check(false, "find Lab's Apply button") }
+        if let card = find("Profile Lab"), let apply = card.children.first(where: { $0.texts.contains("Apply") }) { await apply.press() } else { check(false, "find Lab's Apply button") }
         try? await Task.sleep(for: .seconds(2))
         check(read(profile("Lab").userJS).contains("verticalTabs\", true"), "Apply on one card writes that profile")
         check(read(profile("Lab").customKeys).contains("toggleSidebarKb"), "with the shortcuts")

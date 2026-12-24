@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Clicks through the app on made-up profiles: import, editing, applying, the menu bar menu.
-# A window opens for about 20 seconds; leave the mouse and keyboard alone meanwhile.
+# A window opens for about 20 seconds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG=debug ./scripts/build-app.sh
