@@ -8,7 +8,7 @@ trap 'rm -rf "$D"' EXIT
 ./scripts/demo-home.sh "$D/home"
 sqlite3 "$D/home/Library/Application Support/Firefox/Profile Groups/demo.sqlite" \
   "UPDATE Profiles SET name='Personal' WHERE name='Home'; UPDATE Profiles SET name='Testing' WHERE name='Lab';"
-FOXKEEPER_HOME="$D/home" FOXKEEPER_SHOTS="$D/shots" FOXKEEPER_SHOTS_FRAMED=1 build/Foxkeeper.app/Contents/MacOS/Foxkeeper -autoApply NO
+FOXKEEPER_HOME="$D/home" FOXKEEPER_SHOTS="$D/shots" FOXKEEPER_SHOTS_FRAMED=1 build/Foxkeeper.app/Contents/MacOS/Foxkeeper
 mkdir -p docs/images
 cp "$D/shots/details.png" docs/images/window-dark.png
 cp "$D/shots/details-light.png" docs/images/window-light.png

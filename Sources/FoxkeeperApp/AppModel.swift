@@ -17,13 +17,6 @@ import Observation
     /// Something the user asked for that didn't work.
     var alert: String?
 
-    var autoApply: Bool {
-        didSet {
-            UserDefaults.standard.set(autoApply, forKey: "autoApply")
-            if autoApply { applyAll() }
-        }
-    }
-
     let paths: Paths
     private(set) var defaults = FirefoxDefaults()
     private(set) var labels = FirefoxLabels()
@@ -39,7 +32,6 @@ import Observation
 
     init() {
         paths = .app
-        autoApply = UserDefaults.standard.bool(forKey: "autoApply")
         FolderAccess.restore()
         Task {
             await start()
@@ -90,11 +82,7 @@ import Observation
         guard watchers.isEmpty else { return }
         do { try FileManager.default.createDirectory(at: paths.overrides, withIntermediateDirectories: true) } catch { alert = "\(error.localizedDescription)" }
         watchers = [
-            FileWatcher([paths.config]) { [weak self] _ in
-                guard let self else { return }
-                applyAfterRefresh = applyAfterRefresh || autoApply
-                refresh()
-            },
+            FileWatcher([paths.config]) { [weak self] _ in self?.refresh() },
             // Firefox writes here all the time; only these files matter.
             FileWatcher([paths.firefox], latency: 1) { [weak self] changed in
                 let wanted: Set = ["prefs.js", "user.js", "customKeys.json", ".parentlock", "profiles.ini"]
@@ -172,6 +160,7 @@ import Observation
         let rows = snapshot?.rows().filter(\.isManaged) ?? []
         if p.settings.hasErrors { return "Its settings have mistakes" }
         if needsApply(p) { return "Not applied yet" }
+        if p.isRunning && (p.cleanupCount > 0 || p.shortcuts == .waiting) { return "Close it to finish a change" }
         let changed = rows.count { r in r.profiles.contains { $0.id == p.id && $0.changedTo != nil } }
         if changed > 0 { return "\(changed) changed inside Firefox" }
         if p.isWaiting { return p.isRunning ? "Restart it to use these" : "Open it to start using these" }

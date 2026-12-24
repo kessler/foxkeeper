@@ -1,28 +1,19 @@
 import FoxkeeperCore
 import SwiftUI
 
-/// Opening the app again while it runs (Finder, Spotlight, Dock) shows the window. The menu bar icon can't be
-/// the only way in: macOS hides it when the menu bar is full, for example behind the notch.
+/// Foxkeeper is only open while you use it. Firefox reads the generated files by itself, and anything that has to wait
+/// for a profile to close is finished then, or the next time Foxkeeper opens.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Set by the window, which always opens at launch.
-    var showWindow: (() -> Void)?
-
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        showWindow?()
-        return false
-    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        SingleInstance.whenAsked(.app) { [weak self] in self?.showWindow?() }
-    }
-
-    /// In the Dock and in front, or only in the menu bar.
-    static func setWindowed(_ windowed: Bool) {
-        NSApp.setActivationPolicy(windowed ? .regular : .accessory)
-        #if DEBUG
-        if DebugUITest.isOn { return }  // Visible, but never takes the keyboard from whoever is working.
-        #endif
-        if windowed { NSApp.activate() }
+        SingleInstance.whenAsked(.app) {
+            guard let w = NSApp.windows.first(where: { $0.title == "Foxkeeper" }) else { return }
+            if w.isMiniaturized { w.deminiaturize(nil) }
+            // Asked by a second copy, macOS may not let us take the front any other way.
+            w.orderFrontRegardless()
+            NSApp.activate()
+        }
     }
 }
 
@@ -47,53 +38,10 @@ struct FoxkeeperApp: App {
 
     var body: some Scene {
         Window("Foxkeeper", id: "main") {
-            MainWindow(delegate: delegate).environment(model)
+            MainWindow().environment(model)
         }
         .defaultSize(width: 1120, height: 760)
         .windowStyle(.hiddenTitleBar)
-        .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
-
-        MenuBarExtra {
-            MenuContent().environment(model)
-        } label: {
-            Image(nsImage: TrayIcon.image(warning: model.profiles.contains { !$0.telemetryStillOn.isEmpty }))
-        }
-    }
-}
-
-struct MenuContent: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        @Bindable var model = model
-        switch model.phase {
-        case .loading: Text("Reading Firefox's profiles…")
-        case .needsAccess: Button("Grant Access to Firefox's Folder…") { model.grantAccess() }
-        case .failed: Button("Something needs attention…", action: open)
-        case .ready:
-            ForEach(model.profiles) { p in
-                Button(action: open) {
-                    dotImage(model.look(p.id))
-                    Text(p.profile.name + (p.isRunning ? " (open)" : ""))
-                    Text(model.summary(p))
-                }
-            }
-            if model.profiles.contains(where: { !$0.telemetryStillOn.isEmpty }) {
-                Button("⚠︎ Telemetry is on in Firefox…", action: open)
-            }
-            Divider()
-            Button("Apply to All Profiles") { model.applyAll() }.disabled(model.profilesToApply.isEmpty)
-            Toggle("Apply Automatically When Files Change", isOn: $model.autoApply)
-        }
-        Divider()
-        Button("Open Foxkeeper…", action: open).keyboardShortcut("o")
-        Button("Quit Foxkeeper") { NSApp.terminate(nil) }.keyboardShortcut("q")
-    }
-
-    private func open() {
-        openWindow(id: "main")
-        AppDelegate.setWindowed(true)
     }
 }

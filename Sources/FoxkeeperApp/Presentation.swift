@@ -7,17 +7,6 @@ extension ProfileSnapshot {
     var isWaiting: Bool { count { $0 == .waitingForRestart } > 0 }
 }
 
-/// Menus only show images, not drawn shapes.
-@MainActor func dotImage(_ look: ProfileLook) -> Image {
-    let image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
-        let path = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
-        NSColor(look.fill).setFill()
-        path.fill()
-        return true
-    }
-    return Image(nsImage: image)
-}
-
 extension FirefoxLabels {
     var telemetryPage: String { texts["pane-permissions-data-title2"]?.label ?? "Permissions and data" }
 

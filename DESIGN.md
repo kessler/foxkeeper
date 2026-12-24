@@ -70,8 +70,6 @@ Rules that keep it from being fragile:
 6. **Existing files.** Never overwrite a `user.js` the app did not generate. ✅ None of the profiles had one when checked.
 7. **Firefox internals.** Never manage state prefs such as `toolkit.profiles.*`, `*.migrated` or `termsofuse.*`.
 
-Applying is manual, with an optional automatic mode.
-
 ### Telemetry (D6)
 
 `user.js` alone can't guarantee this. Firefox keeps about 25 prefs in its own `SharedPrefs` table for the whole profile group and sets them again at startup, after `user.js` (✅ tested: with the shared copy on, `user.js` saying off is overruled, and the reverse). They include the main switches: `datareporting.healthreport.uploadEnabled`, `datareporting.usage.uploadEnabled`, `app.shield.optoutstudies.enabled` and `browser.crashReports.unsubmittedCheck.autoSubmit2`.
@@ -95,7 +93,7 @@ The other shared prefs are shown as "managed by Firefox" and left alone.
 
 ## D4 / D5 — The app
 
-**Form:** a menu-bar item (profile status, apply) and a window.
+**Form:** a normal app with one window, open only while you use it. Firefox reads the generated files by itself, so nothing needs to run in the background. A menu bar item was tried and dropped: it added little, and macOS hides it when the menu bar is full. It would be worth it again for one thing: telling you right away that a managed setting was changed inside Firefox, before the next start resets it.
 
 **The window** is one list of settings, not a table of internals. Decisions behind it:
 
@@ -103,7 +101,8 @@ The other shared prefs are shown as "managed by Firefox" and left alone.
 - Internal settings that Firefox changes together are one entry (strict tracking protection is 11 of them).
 - A profile only appears under a setting where it differs. Strong colour only marks a profile or something that needs attention.
 - Details are a panel on the right that can stay open or closed, not a second mode.
-- A switch in the window is saved and applied at once. Files edited elsewhere, and imports, wait for Apply unless automatic applying is on.
+- A switch in the window is saved and applied at once. Files edited elsewhere, and imports, wait for Apply.
+- What has to wait for a profile to close is finished when it closes, or the next time Foxkeeper opens.
 - `CatalogTests` fails when a Firefox update renames a label.
 
 **Structure:** SwiftPM, like Pointsman. A pure, unit-tested core library (profile discovery, `user.js` generation, diffs) and a SwiftUI app on top.

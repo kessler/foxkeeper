@@ -127,31 +127,6 @@ import FoxkeeperCore
 
     private static var main: NSWindow? { NSApp.windows.first { $0.title == "Foxkeeper" } }
 
-    /// Opens the menu bar menu with a real click, reads it, and optionally picks an item.
-    private static func statusMenu(pick: String? = nil) async -> [String] {
-        func button(_ v: NSView) -> NSStatusBarButton? { (v as? NSStatusBarButton) ?? v.subviews.lazy.compactMap(button).first }
-        guard let b = NSApp.windows.lazy.compactMap({ $0.contentView.flatMap(button) }).first else { check(false, "find the menu bar item"); return [] }
-        final class Box: @unchecked Sendable { var titles: [String] = [] }
-        let box = Box()
-        let token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { n in
-            nonisolated(unsafe) let menu = n.object as? NSMenu
-            MainActor.assumeIsolated {
-                guard let menu else { return }
-                RunLoop.main.perform(inModes: [.eventTracking, .common]) {
-                    MainActor.assumeIsolated {
-                        box.titles = menu.items.map { $0.isSeparatorItem ? "--" : $0.title + ($0.subtitle.map { " / " + $0 } ?? "") + ($0.isEnabled ? "" : " (disabled)") + ($0.state == .on ? " (on)" : "") }
-                        menu.cancelTrackingWithoutAnimation()
-                        if let pick, let i = menu.items.firstIndex(where: { $0.title == pick }) { menu.performActionForItem(at: i) }
-                    }
-                }
-            }
-        }
-        b.performClick(nil)
-        try? await Task.sleep(for: .seconds(1))
-        NotificationCenter.default.removeObserver(token)
-        return box.titles
-    }
-
     // MARK: The test
 
     static func run(_ model: AppModel) async {
@@ -228,46 +203,25 @@ import FoxkeeperCore
         // A change typed in another editor waits for Apply.
         try? (read(paths.master) + "user_pref(\"typed.in.editor\", 1);\n").write(to: paths.master, atomically: true, encoding: .utf8)
         await later("an edit in another editor waits") { find("Not applied yet") != nil }
-        var menu = await statusMenu()
-        print("      menu:", menu)
-        check(menu.contains { $0.hasPrefix("Lab") && $0.contains("Not applied yet") } && menu.contains { $0.contains("Telemetry is on") }, "the menu shows each profile's state and the telemetry warning")
-        _ = await statusMenu(pick: "Apply to All Profiles")
-        await later("“Apply to All Profiles” works from the menu") { read(profile("Lab").userJS).contains("typed.in.editor") }
-        check(read(profile("Lab").customKeys).contains("toggleSidebarKb"), "with the shortcuts")
-        try? await Task.sleep(for: .seconds(1))
-        menu = await statusMenu()
-        check(menu.contains("Apply to All Profiles (disabled)"), "then there is nothing left to apply")
+        await press("Apply")
+        await later("until you click Apply") { read(profile("Lab").userJS).contains("typed.in.editor") }
+        check(read(profile("Lab").customKeys).contains("toggleSidebarKb"), "which brings the shortcuts too")
+        await later("then there is nothing left to apply") { find("Not applied yet") == nil }
 
-        NSApp.windows.first { $0.title == "Foxkeeper" }?.performClose(nil)
-        try? await Task.sleep(for: .seconds(1))
-        check(NSApp.activationPolicy() == .accessory, "closing the window leaves only the menu bar item")
-        _ = await statusMenu(pick: "Open Foxkeeper…")
-        try? await Task.sleep(for: .seconds(1))
-        check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible }, "the menu opens the window again")
-
-        NSApp.windows.first { $0.title == "Foxkeeper" }?.performClose(nil)
-        try? await Task.sleep(for: .seconds(1))
-        check(!NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible }, "the window is closed")
-        // The event Finder, Spotlight and the Dock send when a running app is opened again.
-        let reopen = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication), targetDescriptor: .currentProcess(),
-                                            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
-        do { try reopen.sendEvent(options: .noReply, timeout: 5) } catch { check(false, "send the reopen event: \(error)") }
-        try? await Task.sleep(for: .seconds(1))
-        check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } && NSApp.activationPolicy() == .regular, "opening the app again shows the window and Dock icon")
-
-        NSApp.windows.first { $0.title == "Foxkeeper" }?.performClose(nil)
-        await wait { !NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } }
+        main?.miniaturize(nil)
+        await wait { main?.isMiniaturized == true }
         let second = Process()
         second.executableURL = Bundle.main.executableURL
         do { try second.run() } catch { check(false, "start a second copy: \(error)") }
         await wait { !second.isRunning }
         check(!second.isRunning && second.terminationStatus == 0, "a second copy quits by itself")
-        if second.isRunning { second.terminate() }
-        await wait { NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } }
-        check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } && NSApp.activationPolicy() == .regular, "and the first one shows its window instead")
+        await later("and the first one shows its window instead") { main?.isMiniaturized == false && main?.isVisible == true }
 
         print("UI TEST PASSED")
-        NSApp.terminate(nil)
+        fflush(stdout)
+        main?.performClose(nil)
+        try? await Task.sleep(for: .seconds(5))
+        check(false, "closing the window quits the app")
     }
 }
 #endif

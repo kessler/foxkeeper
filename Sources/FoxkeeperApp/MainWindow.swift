@@ -3,8 +3,6 @@ import SwiftUI
 
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-    let delegate: AppDelegate
 
     var body: some View {
         @Bindable var model = model
@@ -22,16 +20,6 @@ struct MainWindow: View {
         }
         .frame(minWidth: 860, minHeight: 520).background(Theme.den).foregroundStyle(Theme.ink)
         .alert("That didn't work", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {} message: { Text(model.alert ?? "") }
-        // In the Dock and Cmd-Tab only while the window is open.
-        .onAppear { AppDelegate.setWindowed(true); delegate.showWindow = show }
-        .onDisappear { AppDelegate.setWindowed(false) }
-    }
-
-    private func show() {
-        openWindow(id: "main")
-        AppDelegate.setWindowed(true)
-        // Opened from a second copy, macOS may not let us take the front.
-        NSApp.windows.first { $0.title == "Foxkeeper" && $0.isVisible }?.orderFrontRegardless()
     }
 }
 
@@ -143,8 +131,7 @@ struct HomeView: View {
     }
 
     private func header(showsSettings: Bool) -> some View {
-        @Bindable var model = model
-        return HStack(spacing: 14) {
+        HStack(spacing: 14) {
             Text(title).font(.system(size: 24, weight: .bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
             Spacer()
             HStack(spacing: 6) {
@@ -158,7 +145,6 @@ struct HomeView: View {
                 Button("Import from a Profile…") { importing = true }
                 Divider()
                 Button("Open the Settings File for Everyone") { model.openInEditor(model.paths.master) }
-                Toggle("Apply Automatically When Files Change", isOn: $model.autoApply)
             }
             .menuStyle(.button).buttonStyle(.plain).labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize()
             Button(detailsOpen ? "Hide details" : "Show details", systemImage: "sidebar.right") { detailsOpen.toggle() }.labelStyle(.iconOnly).buttonStyle(.plain)

@@ -49,7 +49,8 @@ keep it in this profile, or use it everywhere?
 **It starts from what you have.** Import the settings of a profile you already like, and choose what every profile should
 share and what should stay put.
 
-**It lives in the menu bar,** and tells you when a profile needs to be opened or restarted to pick something up.
+**It doesn't run in the background.** Open it when you want to change something, and close it when you're done. Firefox loads
+the settings by itself.
 
 </td>
 </tr>
