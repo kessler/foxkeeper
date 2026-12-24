@@ -49,7 +49,7 @@ struct SettingsTable: View {
                     .width(min: 200, ideal: 340)
                 TableColumn("Master") { MasterCell(name: $0.id, master: snapshot.master, edited: $edited) }.width(min: 90, ideal: 130)
                 TableColumnForEach(snapshot.profiles) { p in
-                    TableColumn(p.profile.name) { ProfileCell(name: $0.id, p: p, master: snapshot.master, edited: $edited) }.width(min: 100, ideal: 150)
+                    TableColumn(p.columnTitle) { ProfileCell(name: $0.id, p: p, master: snapshot.master, edited: $edited) }.width(min: 110, ideal: 190)
                 }
             } rows: {
                 Section(own.isEmpty ? "Your settings: none yet. Import them from a tuned profile, or add one." : "Your settings") { ForEach(own) { TableRow($0) } }
@@ -93,11 +93,17 @@ struct ProfileCell: View {
         let editing = $edited.isOpen(EditedCell(setting: name, profile: p.id))
         Button { editing.wrappedValue = true } label: {
             HStack(spacing: 5) {
-                if p.names.contains(name) { Image(systemName: status.symbol).foregroundStyle(status.color).help(status.title) }
+                if p.names.contains(name), status.needsAttention { Image(systemName: status.symbol).foregroundStyle(status.color) }
                 Text(text(status)).lineLimit(1).fontWeight(own ? .semibold : .regular).foregroundStyle(own ? .primary : .secondary)
+                    .opacity(status == .waitingForRestart ? 0.65 : 1)
+                if own {
+                    Text("own").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 1)
+                        .overlay(Capsule().stroke(.secondary.opacity(0.5), lineWidth: 0.5))
+                }
                 Spacer(minLength: 0)
             }
             .contentShape(.rect)
+            .help(p.names.contains(name) ? status.title + (own ? " · this profile's own value" : "") : "")
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(name) in \(p.profile.name): \(text(status)), \(status.title)")

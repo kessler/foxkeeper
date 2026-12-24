@@ -50,7 +50,13 @@ extension PrefStatus {
         }
     }
 
-    var needsAttention: Bool { self != .inSync && self != .unknown }
+    /// Only these get a symbol in the table. When all is well, or a value just waits for its profile to start, it stays quiet.
+    var needsAttention: Bool {
+        switch self {
+        case .notApplied, .changedInFirefox, .telemetryOn: return true
+        case .inSync, .waitingForRestart, .unknown: return false
+        }
+    }
 }
 
 extension ProfileSnapshot {
@@ -59,12 +65,23 @@ extension ProfileSnapshot {
         return Color(red: Double(c >> 16 & 0xff) / 255, green: Double(c >> 8 & 0xff) / 255, blue: Double(c & 0xff) / 255)
     }
 
+    private var waitingCount: Int { count { $0 == .waitingForRestart } }
+
+    /// "restart to use 60 settings". A closed profile only has to be opened.
+    private var waitingText: String? {
+        guard waitingCount > 0 else { return nil }
+        return "\(isRunning ? "restart" : "open") to use \(waitingCount) setting\(waitingCount == 1 ? "" : "s")"
+    }
+
+    /// Said once above the column instead of on every row.
+    var columnTitle: String { profile.name + (waitingCount == 0 ? "" : isRunning ? "  ↻ restart to use" : "  ↻ open to use") }
+
     /// "3 to apply, 1 changed in Firefox"
     var summary: String {
         var parts: [String] = []
         func add(_ n: Int, _ text: String) { if n > 0 { parts.append("\(n) \(text)") } }
         add(count { $0 == .notApplied }, "to apply")
-        add(count { $0 == .waitingForRestart }, "waiting for restart")
+        if let waitingText { parts.append(waitingText) }
         add(count { if case .changedInFirefox = $0 { return true }; return false }, "changed in Firefox")
         switch shortcuts {
         case .notApplied: parts.append("shortcuts to apply")
@@ -73,7 +90,9 @@ extension ProfileSnapshot {
         case .inSync, .notManaged: break
         }
         if cleanupCount > 0 { parts.append("\(cleanupCount) to put back when it closes") }
-        return parts.isEmpty ? "Up to date" : parts.joined(separator: ", ")
+        guard let first = parts.first else { return "Up to date" }
+        parts[0] = first.prefix(1).uppercased() + first.dropFirst()
+        return parts.joined(separator: ", ")
     }
 
     func isReset(_ name: String) -> Bool { settings.resets.contains(name) }

@@ -118,7 +118,7 @@ import FoxkeeperCore
 
     /// Row and column of a setting in the front-most table.
     private static func cell(_ setting: String, _ column: String) -> (NSTableView, Int, Int)? {
-        guard let t = tables().last, let c = t.tableColumns.firstIndex(where: { $0.title == column }) else { return nil }
+        guard let t = tables().last, let c = t.tableColumns.firstIndex(where: { $0.title == column || $0.title.hasPrefix(column + "  ↻") }) else { return nil }
         for r in 0..<t.numberOfRows where text(t.view(atColumn: 0, row: r, makeIfNecessary: true)).contains(setting) { return (t, r, c) }
         return nil
     }
@@ -233,7 +233,7 @@ import FoxkeeperCore
 
         var menu = await statusMenu()
         print("      menu:", menu)
-        check(menu.contains { $0.hasPrefix("Lab") && $0.contains("waiting for restart") } && menu.contains { $0.hasPrefix("Work") && $0.contains("to apply") }, "the menu shows each profile's state")
+        check(menu.contains { $0.hasPrefix("Lab") && $0.contains("Open to use") } && menu.contains { $0.hasPrefix("Work") && $0.contains("to apply") }, "the menu shows each profile's state")
         check(menu.contains { $0.contains("Telemetry is on") }, "the menu warns about telemetry")
         _ = await statusMenu(pick: "Apply to All Profiles")
         try? await Task.sleep(for: .seconds(2))

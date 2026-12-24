@@ -12,6 +12,24 @@ import SwiftUI
         guard let s = model.snapshot, let first = s.profiles.first else { print("shots: nothing loaded, \(model.phase)"); NSApp.terminate(nil); return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         await shot("main", SettingsView(snapshot: s), 1100, 720, model, folder)
+        // Demo data only: apply, let Home "start" and change something in it, so every state shows.
+        if ProcessInfo.processInfo.environment["FOXKEEPER_HOME"] != nil {
+            model.setMaster("browser.uidensity", .int(1))
+            model.setMaster("sidebar.verticalTabs", .bool(true))
+            model.setMaster("browser.tabs.warnOnClose", .bool(true))
+            model.setOverride("sidebar.verticalTabs", .value(.bool(false)), s.profiles[1])
+            try? await Task.sleep(for: .seconds(1))
+            model.applyAll()
+            try? await Task.sleep(for: .seconds(1))
+            let home = s.profiles[0].profile
+            try? Data().write(to: home.lockFile)
+            if let user = try? String(contentsOf: home.userJS, encoding: .utf8) {
+                try? user.replacingOccurrences(of: "uidensity\", 1", with: "uidensity\", 2").write(to: home.prefsJS, atomically: true, encoding: .utf8)
+            }
+            model.setMaster("browser.ctrlTab.sortByRecentlyUsed", .bool(true))
+            try? await Task.sleep(for: .seconds(2))
+            if let now = model.snapshot { await shot("states", SettingsView(snapshot: now), 1100, 720, model, folder) }
+        }
         await shot("shortcuts", ShortcutsPage(snapshot: s), 760, 420, model, folder)
         await shot("import", ImportSheet(snapshot: s, source: first.id), 800, 560, model, folder)
         await shot("add", AddSettingSheet(snapshot: s), 480, 380, model, folder)
