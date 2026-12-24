@@ -26,8 +26,10 @@ struct FoxkeeperApp: App {
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
 
-        MenuBarExtra("Foxkeeper", systemImage: model.profiles.contains { !$0.telemetryStillOn.isEmpty } ? "exclamationmark.triangle" : "slider.horizontal.3") {
+        MenuBarExtra {
             MenuContent().environment(model)
+        } label: {
+            Image(nsImage: TrayIcon.image(warning: model.profiles.contains { !$0.telemetryStillOn.isEmpty }))
         }
     }
 }
