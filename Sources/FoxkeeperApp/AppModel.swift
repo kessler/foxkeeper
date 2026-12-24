@@ -37,9 +37,10 @@ import Observation
     nonisolated static let firefoxID = "org.mozilla.firefox"
 
     init() {
-        // For trying the app on made-up data: FOXKEEPER_HOME=/tmp/x build/Foxkeeper.app/Contents/MacOS/Foxkeeper
-        let home = ProcessInfo.processInfo.environment["FOXKEEPER_HOME"].map { URL(filePath: $0) }
-        paths = home.map { Paths(home: $0) } ?? Paths()
+        paths = .app
+        #if DEBUG
+        if DebugUITest.isOn { DebugUITest.hideWindows() }
+        #endif
         autoApply = UserDefaults.standard.bool(forKey: "autoApply")
         FolderAccess.restore()
         Task {

@@ -11,9 +11,36 @@ import SwiftUI
         showWindow?()
         return false
     }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        SingleInstance.whenAsked(.app) { [weak self] in self?.showWindow?() }
+    }
+
+    /// In the Dock and in front, or only in the menu bar.
+    static func setWindowed(_ windowed: Bool) {
+        #if DEBUG
+        if DebugUITest.isOn { DebugUITest.windowed = windowed; return }
+        #endif
+        NSApp.setActivationPolicy(windowed ? .regular : .accessory)
+        if windowed { NSApp.activate() }
+    }
 }
 
-@main
+extension Paths {
+    /// FOXKEEPER_HOME tries the app on made-up data. See scripts/demo-home.sh.
+    static let app = ProcessInfo.processInfo.environment["FOXKEEPER_HOME"].map { Paths(home: URL(filePath: $0)) } ?? Paths()
+}
+
+@main enum Main {
+    static func main() {
+        guard SingleInstance.acquire(.app) else {
+            SingleInstance.askOtherToShowItsWindow(.app)
+            return
+        }
+        FoxkeeperApp.main()
+    }
+}
+
 struct FoxkeeperApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel()
@@ -66,6 +93,6 @@ struct MenuContent: View {
 
     private func open() {
         openWindow(id: "main")
-        NSApp.activate()
+        AppDelegate.setWindowed(true)
     }
 }

@@ -23,13 +23,15 @@ struct MainWindow: View {
         .frame(minWidth: 720, minHeight: 440)
         .alert("That didn't work", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {} message: { Text(model.alert ?? "") }
         // In the Dock and Cmd-Tab only while the window is open.
-        .onAppear { NSApp.setActivationPolicy(.regular); NSApp.activate(); delegate.showWindow = show }
-        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        .onAppear { AppDelegate.setWindowed(true); delegate.showWindow = show }
+        .onDisappear { AppDelegate.setWindowed(false) }
     }
 
     private func show() {
         openWindow(id: "main")
-        NSApp.activate()
+        AppDelegate.setWindowed(true)
+        // Opened from a second copy, macOS may not let us take the front.
+        NSApp.windows.first { $0.title == "Foxkeeper" && $0.isVisible }?.orderFrontRegardless()
     }
 }
 
