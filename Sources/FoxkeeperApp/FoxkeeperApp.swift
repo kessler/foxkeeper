@@ -18,10 +18,10 @@ import SwiftUI
 
     /// In the Dock and in front, or only in the menu bar.
     static func setWindowed(_ windowed: Bool) {
-        #if DEBUG
-        if DebugUITest.isOn { DebugUITest.windowed = windowed; return }
-        #endif
         NSApp.setActivationPolicy(windowed ? .regular : .accessory)
+        #if DEBUG
+        if DebugUITest.isOn { return }  // Visible, but never takes the keyboard from whoever is working.
+        #endif
         if windowed { NSApp.activate() }
     }
 }

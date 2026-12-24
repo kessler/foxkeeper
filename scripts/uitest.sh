@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Clicks through the app on made-up profiles: import, editing, applying, the menu bar menu.
-# Runs for about 25 seconds with invisible windows and no Dock icon; its menu bar menu may flash briefly.
+# Runs for about 25 seconds, with its window and Dock icon visible, but doesn't take the keyboard focus.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG=debug ./scripts/build-app.sh

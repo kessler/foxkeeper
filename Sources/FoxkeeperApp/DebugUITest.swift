@@ -5,22 +5,6 @@ import FoxkeeperCore
 /// Debug builds only: clicks through the app from the inside, on demo data. `make uitest`.
 @MainActor enum DebugUITest {
     nonisolated static var isOn: Bool { ProcessInfo.processInfo.environment["FOXKEEPER_UITEST"] != nil }
-    /// What the app would have told macOS. The test itself never shows in the Dock or takes the focus.
-    static var windowed = false
-
-    /// Fully transparent windows work like any other, but nobody has to look at them.
-    static func hideWindows() {
-        for name in [NSWindow.didUpdateNotification, NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { n in
-                nonisolated(unsafe) let object = n.object
-                MainActor.assumeIsolated {
-                    guard let w = object as? NSWindow, w.alphaValue != 0, !String(describing: type(of: w)).contains("StatusBar") else { return }
-                    w.alphaValue = 0
-                    w.ignoresMouseEvents = true
-                }
-            }
-        }
-    }
 
     @MainActor struct Element {
         let object: NSObject, window: NSWindow
@@ -263,7 +247,7 @@ import FoxkeeperCore
 
         NSApp.windows.first { $0.title == "Foxkeeper" }?.performClose(nil)
         try? await Task.sleep(for: .seconds(1))
-        check(!windowed, "closing the window leaves only the menu bar item")
+        check(NSApp.activationPolicy() == .accessory, "closing the window leaves only the menu bar item")
         _ = await statusMenu(pick: "Open Foxkeeper…")
         try? await Task.sleep(for: .seconds(1))
         check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible }, "the menu opens the window again")
@@ -276,7 +260,7 @@ import FoxkeeperCore
                                             returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
         do { try reopen.sendEvent(options: .noReply, timeout: 5) } catch { check(false, "send the reopen event: \(error)") }
         try? await Task.sleep(for: .seconds(1))
-        check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } && windowed, "opening the app again shows the window and Dock icon")
+        check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } && NSApp.activationPolicy() == .regular, "opening the app again shows the window and Dock icon")
 
         NSApp.windows.first { $0.title == "Foxkeeper" }?.performClose(nil)
         await wait { !NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } }
@@ -287,7 +271,7 @@ import FoxkeeperCore
         check(!second.isRunning && second.terminationStatus == 0, "a second copy quits by itself")
         if second.isRunning { second.terminate() }
         await wait { NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } }
-        check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } && windowed, "and the first one shows its window instead")
+        check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } && NSApp.activationPolicy() == .regular, "and the first one shows its window instead")
 
         print("UI TEST PASSED")
         NSApp.terminate(nil)

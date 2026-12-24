@@ -38,9 +38,6 @@ import Observation
 
     init() {
         paths = .app
-        #if DEBUG
-        if DebugUITest.isOn { DebugUITest.hideWindows() }
-        #endif
         autoApply = UserDefaults.standard.bool(forKey: "autoApply")
         FolderAccess.restore()
         Task {
