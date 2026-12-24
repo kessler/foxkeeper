@@ -37,7 +37,9 @@ Needs macOS 26, Xcode and an Apple Development certificate (Xcode â€º Settings â
 make install   # build, sign, install to /Applications and start
 make test      # unit tests
 make e2e       # tests against a real, headless Firefox with throwaway profiles
+make uitest    # clicks through the app on made-up profiles
 
-# try the app on made-up data in another home folder
+# try the app on made-up data
+./scripts/demo-home.sh /tmp/demo
 FOXKEEPER_HOME=/tmp/demo build/Foxkeeper.app/Contents/MacOS/Foxkeeper
 ```

@@ -46,6 +46,7 @@ import Observation
             await start()
             #if DEBUG
             if let folder = DebugShots.folder { await DebugShots.run(self, to: folder) }
+            if DebugUITest.isOn { await DebugUITest.run(self) }
             #endif
         }
     }
