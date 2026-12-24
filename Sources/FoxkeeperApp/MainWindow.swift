@@ -3,6 +3,8 @@ import SwiftUI
 
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    let delegate: AppDelegate
 
     var body: some View {
         @Bindable var model = model
@@ -21,8 +23,13 @@ struct MainWindow: View {
         .frame(minWidth: 720, minHeight: 440)
         .alert("That didn't work", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {} message: { Text(model.alert ?? "") }
         // In the Dock and Cmd-Tab only while the window is open.
-        .onAppear { NSApp.setActivationPolicy(.regular); NSApp.activate(); UserDefaults.standard.set(true, forKey: "openedBefore") }
+        .onAppear { NSApp.setActivationPolicy(.regular); NSApp.activate(); delegate.showWindow = show }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    private func show() {
+        openWindow(id: "main")
+        NSApp.activate()
     }
 }
 

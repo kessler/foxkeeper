@@ -1,16 +1,30 @@
 import FoxkeeperCore
 import SwiftUI
 
+/// Opening the app again while it runs (Finder, Spotlight, Dock) shows the window. The menu bar icon can't be
+/// the only way in: macOS hides it when the menu bar is full, for example behind the notch.
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Set by the window, which always opens at launch.
+    var showWindow: (() -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showWindow?()
+        return false
+    }
+}
+
 @main
 struct FoxkeeperApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel()
 
     var body: some Scene {
         Window("Foxkeeper", id: "main") {
-            MainWindow().environment(model)
+            MainWindow(delegate: delegate).environment(model)
         }
         .defaultSize(width: 1000, height: 680)
-        .defaultLaunchBehavior(UserDefaults.standard.bool(forKey: "openedBefore") ? .suppressed : .presented)
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(.disabled)
 
         MenuBarExtra("Foxkeeper", systemImage: model.profiles.contains { !$0.telemetryStillOn.isEmpty } ? "exclamationmark.triangle" : "slider.horizontal.3") {
             MenuContent().environment(model)

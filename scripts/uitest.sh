@@ -7,5 +7,5 @@ CONFIG=debug ./scripts/build-app.sh
 D="$(mktemp -d)"
 trap 'rm -rf "$D"' EXIT
 ./scripts/demo-home.sh "$D/home"
-FOXKEEPER_HOME="$D/home" FOXKEEPER_UITEST=1 build/Foxkeeper.app/Contents/MacOS/Foxkeeper -openedBefore NO -autoApply NO | tee "$D/log"
+FOXKEEPER_HOME="$D/home" FOXKEEPER_UITEST=1 build/Foxkeeper.app/Contents/MacOS/Foxkeeper -autoApply NO | tee "$D/log"
 grep -q '^UI TEST PASSED' "$D/log"

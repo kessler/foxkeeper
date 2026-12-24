@@ -223,6 +223,16 @@ import FoxkeeperCore
         try? await Task.sleep(for: .seconds(1))
         check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible }, "the menu opens the window again")
 
+        NSApp.windows.first { $0.title == "Foxkeeper" }?.performClose(nil)
+        try? await Task.sleep(for: .seconds(1))
+        check(!NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible }, "the window is closed")
+        // The event Finder, Spotlight and the Dock send when a running app is opened again.
+        let reopen = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication), targetDescriptor: .currentProcess(),
+                                            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        do { try reopen.sendEvent(options: .noReply, timeout: 5) } catch { check(false, "send the reopen event: \(error)") }
+        try? await Task.sleep(for: .seconds(1))
+        check(NSApp.windows.contains { $0.title == "Foxkeeper" && $0.isVisible } && NSApp.activationPolicy() == .regular, "opening the app again shows the window and Dock icon")
+
         print("UI TEST PASSED")
         NSApp.terminate(nil)
     }
