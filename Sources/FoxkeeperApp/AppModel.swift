@@ -26,6 +26,7 @@ import Observation
 
     let paths: Paths
     private(set) var defaults = FirefoxDefaults()
+    private(set) var labels = FirefoxLabels()
     var engine: Engine { Engine(paths: paths, defaults: defaults) }
 
     @ObservationIgnored private var watchers: [FileWatcher] = []
@@ -55,7 +56,9 @@ import Observation
 
     private func start() async {
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.firefoxID) {
-            do { defaults = try await Task.detached { try FirefoxDefaults.read(app: app) }.value } catch { alert = "\(error)" }
+            do {
+                (defaults, labels) = try await Task.detached { (try FirefoxDefaults.read(app: app), try FirefoxLabels.read(app: app)) }.value
+            } catch { alert = "\(error)" }
         }
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
@@ -155,15 +158,33 @@ import Observation
         refresh()
     }
 
+    /// A change made in the window. It counts right away, like any switch: it is saved and applied.
+    func change(_ body: (Engine) throws -> Void) {
+        applyAfterRefresh = true
+        perform(body)
+    }
+
+    func name(_ id: String) -> String? { profiles.first { $0.id == id }?.profile.name }
+    func look(_ id: String) -> ProfileLook { ProfileLook(name: name(id) ?? "?", index: profiles.firstIndex { $0.id == id } ?? 0) }
+
+    /// The line under a profile's name: the one thing worth knowing about it.
+    func summary(_ p: ProfileSnapshot) -> String {
+        let rows = snapshot?.rows().filter(\.isManaged) ?? []
+        if p.settings.hasErrors { return "Its settings have mistakes" }
+        if needsApply(p) { return "Not applied yet" }
+        let changed = rows.count { r in r.profiles.contains { $0.id == p.id && $0.changedTo != nil } }
+        if changed > 0 { return "\(changed) changed inside Firefox" }
+        if p.isWaiting { return p.isRunning ? "Restart it to use these" : "Open it to start using these" }
+        let own = rows.count { r in r.profiles.contains { $0.id == p.id && $0.isOwn } }
+        return own == 0 ? "Same as everyone" : "\(own) setting\(own == 1 ? "" : "s") of its own"
+    }
+
     func setMaster(_ name: String, _ value: PrefValue) {
-        perform { try $0.createMasterIfMissing(); try $0.edit(paths.master, .master) { $0.set(name, to: .value(value)) } }
+        change { try $0.createMasterIfMissing(); try $0.edit(paths.master, .master) { $0.set(name, to: .value(value)) } }
     }
-    func removeFromMaster(_ name: String) { perform { try $0.edit(paths.master, .master) { $0.remove(name) } } }
     func setOverride(_ name: String, _ entry: SettingsFile.Entry, _ p: ProfileSnapshot) {
-        perform { try $0.edit(p.overrideURL, .override) { $0.set(name, to: entry) } }
+        change { try $0.edit(p.overrideURL, .override) { $0.set(name, to: entry) } }
     }
-    func removeOverride(_ name: String, _ p: ProfileSnapshot) { perform { try $0.edit(p.overrideURL, .override) { $0.remove(name) } } }
-    func moveToMaster(_ name: String, _ value: PrefValue, _ p: ProfileSnapshot) { perform { try $0.moveToMaster(name, value, from: p) } }
 
     func openInEditor(_ url: URL) {
         perform { e in

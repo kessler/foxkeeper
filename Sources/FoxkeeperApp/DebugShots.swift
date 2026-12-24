@@ -2,57 +2,67 @@
 import FoxkeeperCore
 import SwiftUI
 
-/// Debug builds only: renders the app's own views to PNG files, to check them without a screen.
+/// Debug builds only: renders the window to PNG files, on demo data.
 /// FOXKEEPER_HOME=/tmp/demo FOXKEEPER_SHOTS=/tmp/shots build/Foxkeeper.app/Contents/MacOS/Foxkeeper
 @MainActor enum DebugShots {
-    static var folder: URL? { ProcessInfo.processInfo.environment["FOXKEEPER_SHOTS"].map { URL(filePath: $0) } }
-
-    static func run(_ model: AppModel, to folder: URL) async {
-        for _ in 0..<50 where model.snapshot == nil { try? await Task.sleep(for: .milliseconds(100)) }
-        guard let s = model.snapshot, let first = s.profiles.first else { print("shots: nothing loaded, \(model.phase)"); NSApp.terminate(nil); return }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        await shot("main", SettingsView(snapshot: s), 1100, 720, model, folder)
-        // Demo data only: apply, let Home "start" and change something in it, so every state shows.
-        if ProcessInfo.processInfo.environment["FOXKEEPER_HOME"] != nil {
-            model.setMaster("browser.uidensity", .int(1))
-            model.setMaster("sidebar.verticalTabs", .bool(true))
-            model.setMaster("browser.tabs.warnOnClose", .bool(true))
-            model.setOverride("sidebar.verticalTabs", .value(.bool(false)), s.profiles[1])
-            try? await Task.sleep(for: .seconds(1))
-            model.applyAll()
-            try? await Task.sleep(for: .seconds(1))
-            let home = s.profiles[0].profile
-            try? Data().write(to: home.lockFile)
-            if let user = try? String(contentsOf: home.userJS, encoding: .utf8) {
-                try? user.replacingOccurrences(of: "uidensity\", 1", with: "uidensity\", 2").write(to: home.prefsJS, atomically: true, encoding: .utf8)
-            }
-            model.setMaster("browser.ctrlTab.sortByRecentlyUsed", .bool(true))
-            try? await Task.sleep(for: .seconds(2))
-            if let now = model.snapshot { await shot("states", SettingsView(snapshot: now), 1100, 720, model, folder) }
-        }
-        await shot("shortcuts", ShortcutsPage(snapshot: s), 760, 420, model, folder)
-        await shot("import", ImportSheet(snapshot: s, source: first.id), 800, 560, model, folder)
-        await shot("add", AddSettingSheet(snapshot: s), 480, 380, model, folder)
-        await shot("access", AccessView(canRead: true), 720, 440, model, folder)
-        for p in s.profiles {
-            for name in ["browser.uidensity", "app.shield.optoutstudies.enabled"] {
-                await shot("cell-\(p.profile.name)-\(name)", ProfileCellEditor(name: name, p: p, master: s.master) {}, 400, 300, model, folder)
-            }
-        }
-        print("shots: done")
-        NSApp.terminate(nil)
+    static var folder: URL? {
+        let e = ProcessInfo.processInfo.environment
+        return e["FOXKEEPER_HOME"] == nil ? nil : e["FOXKEEPER_SHOTS"].map { URL(filePath: $0) }
     }
 
-    private static func shot(_ name: String, _ view: some View, _ width: CGFloat, _ height: CGFloat, _ model: AppModel, _ folder: URL) async {
-        let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: view.environment(model).frame(width: width, height: height).background(Color(nsColor: .windowBackgroundColor)))
-        window.orderBack(nil)
-        try? await Task.sleep(for: .milliseconds(600))
-        guard let v = window.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+    static func run(_ model: AppModel, to folder: URL) async {
+        for _ in 0..<50 where model.snapshot == nil { await pause(0.1) }
+        guard let first = model.profiles.first else { print("shots: nothing loaded, \(model.phase)"); exit(1) }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        await shot("empty", .all, model, folder)
+        await render("import", ImportSheet(snapshot: model.snapshot!, source: first.id), NSSize(width: 800, height: 560), model, folder, light: false)
+        model.perform { e in
+            try e.importSettings(Importer.candidates(first, master: model.snapshot!.master), from: first)
+            try e.importShortcuts(from: first.profile)
+        }
+        await pause(1.5)
+        await shot("not-applied", .all, model, folder)
+        // Home "starts" and changes something; Work and Lab stay closed.
+        model.change { try $0.set(Catalog.item(for: "sidebar.verticalTabs", type: nil).options[0].values, for: model.profiles[1]) }
+        await pause(2.5)
+        try? Data().write(to: first.profile.lockFile)
+        if let user = try? String(contentsOf: first.profile.userJS, encoding: .utf8) {
+            try? user.replacingOccurrences(of: "sortByRecentlyUsed\", true", with: "sortByRecentlyUsed\", false").write(to: first.profile.prefsJS, atomically: true, encoding: .utf8)
+        }
+        await pause(2.5)
+        await shot("list", .all, model, folder)
+        await shot("details", .all, model, folder, selected: "browser.safebrowsing.malware.enabled")
+        await shot("details-changed", .page(.tabs), model, folder, selected: "browser.ctrlTab.sortByRecentlyUsed")
+        await shot("details-text", .page(.languages), model, folder, selected: "browser.translations.neverTranslateLanguages")
+        await shot("profile", .profile(model.profiles[1].id), model, folder)
+        await shot("telemetry", .telemetry, model, folder)
+        await shot("shortcuts", .shortcuts, model, folder)
+        await shot("search", .all, model, folder, search: "tab")
+        await shot("light", .all, model, folder, selected: "browser.contentblocking.category", light: true)
+        print("shots: done")
+        exit(0)
+    }
+
+    private static func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+
+    private static func shot(_ name: String, _ place: Place, _ model: AppModel, _ folder: URL, selected: String? = nil, search: String = "", light: Bool = false) async {
+        guard let s = model.snapshot else { return }
+        UserDefaults.standard.set(selected != nil, forKey: HomeView.detailsKey)
+        await render(name, HomeView(snapshot: s, place: place, selected: selected, search: search), NSSize(width: 1120, height: 760), model, folder, light: light)
+    }
+
+    private static func render(_ name: String, _ view: some View, _ size: NSSize, _ model: AppModel, _ folder: URL, light: Bool) async {
+        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.titlebarAppearsTransparent = true
+        w.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+        w.contentView = NSHostingView(rootView: view.environment(model).frame(width: size.width, height: size.height).background(Theme.den).foregroundStyle(Theme.ink))
+        w.orderBack(nil)
+        await pause(0.6)
+        guard let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
         v.cacheDisplay(in: v.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: name + ".png"))
-        window.close()
+        w.close()
     }
 }
 #endif

@@ -11,17 +11,20 @@ profile's `user.js` from them, which Firefox reads when that profile starts. Tel
 ~/.config/foxkeeper/customKeys.json      keyboard shortcuts for every profile
 ```
 
-Edit them in the app or in your own editor. They use Firefox's `user.js` syntax, plus one function:
+In the app, settings have the names and pages Firefox itself uses, and a switch counts right away: it's saved,
+and each profile uses it the next time it starts. The details panel shows the about:config names.
+
+You can also edit the files in your own editor. They use Firefox's `user.js` syntax, plus one function:
 
 ```js
 user_pref("browser.uidensity", 1);       // enforced each time the profile starts
-firefox_default("browser.uidensity");    // in a profile's file: ignore master, use Firefox's default
+firefox_default("browser.uidensity");    // in a profile's file: ignore everyone's value, use Firefox's default
 ```
 
 ## First use
 
-1. **Import…** settings and shortcuts from the profile you already tuned. This only fills in the files above.
-2. **Apply** to one profile, restart that profile, and check it.
+1. **Import from a Profile…** takes settings and shortcuts from the profile you already tuned. This only fills in the files above.
+2. Click a profile, **Apply** to it, open that profile and check it.
 3. Apply to the rest. Closed profiles pick the settings up when you next open them.
 
 Before Foxkeeper changes a profile's `prefs.js` or shortcuts, it keeps a copy in

@@ -98,6 +98,16 @@ import FoxkeeperCore
         await e.press()
     }
 
+    private static func choosePopUp(_ label: String, _ item: String) async {
+        let cells = all().compactMap { $0.object as? NSPopUpButtonCell }
+        guard let cell = cells.first(where: { $0.accessibilityLabel() == label || $0.controlView?.accessibilityLabel() == label }), let i = cell.menu?.items.firstIndex(where: { $0.title == item }) else {
+            print("      menus:", cells.map { "\($0.accessibilityLabel() ?? "-")/\($0.controlView?.accessibilityLabel() ?? "-")/\($0.title ?? "-")" })
+            return check(false, "choose “\(item)” for \(label)")
+        }
+        cell.menu?.performActionForItem(at: i)
+        try? await Task.sleep(for: .milliseconds(600))
+    }
+
     private static func choose(_ item: String, inPopUpShowing current: String) async {
         guard let cell = find(current, role: "AXPopUpButton")?.object as? NSPopUpButtonCell, let menu = cell.menu,
               let i = menu.items.firstIndex(where: { $0.title == item }) else { check(false, "choose “\(item)”"); return }
@@ -105,48 +115,17 @@ import FoxkeeperCore
         try? await Task.sleep(for: .milliseconds(600))
     }
 
-    private static func tables() -> [NSTableView] {
-        func walk(_ v: NSView) -> [NSTableView] { (v as? NSTableView).map { [$0] } ?? v.subviews.flatMap(walk) }
-        return NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(walk)
+    /// Types into the window's text field the way the keyboard does.
+    private static func type(_ text: String) async {
+        func fields(_ v: NSView) -> [NSTextField] { (v as? NSTextField).map { $0.isEditable ? [$0] : [] } ?? v.subviews.flatMap(fields) }
+        guard let w = main, let f = w.contentView.map(fields)?.first else { check(false, "find the search field"); return }
+        w.makeFirstResponder(f)
+        f.currentEditor()?.selectAll(nil)
+        (f.currentEditor() as? NSTextView)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        try? await Task.sleep(for: .milliseconds(600))
     }
 
-    private static func text(_ view: NSView?) -> String {
-        guard let view, let w = view.window else { return "" }
-        func walk(_ e: Element, _ d: Int) -> [String] { d > 12 ? [] : e.texts + e.children.flatMap { walk($0, d + 1) } }
-        return walk(Element(object: view, window: w), 0).joined(separator: " ")
-    }
-
-    /// Row and column of a setting in the front-most table.
-    private static func cell(_ setting: String, _ column: String) -> (NSTableView, Int, Int)? {
-        guard let t = tables().last, let c = t.tableColumns.firstIndex(where: { $0.title == column || $0.title.hasPrefix(column + "  ↻") }) else { return nil }
-        for r in 0..<t.numberOfRows where text(t.view(atColumn: 0, row: r, makeIfNecessary: true)).contains(setting) { return (t, r, c) }
-        return nil
-    }
-
-    private static func cellText(_ setting: String, _ column: String) -> String? {
-        cell(setting, column).map { t, r, c in text(t.view(atColumn: c, row: r, makeIfNecessary: true)) }
-    }
-
-    private static func clickCell(_ setting: String, _ column: String) async {
-        // A click while the previous editor is still closing only closes it.
-        await wait { !NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("Popover") } }
-        guard let (t, r, c) = cell(setting, column), let w = t.window else { check(false, "find the cell for \(setting) in \(column)"); return }
-        t.scrollRowToVisible(r)
-        try? await Task.sleep(for: .milliseconds(400))
-        func button(_ e: Element, _ d: Int) -> Element? { e.role == "AXButton" ? e : d > 12 ? nil : e.children.lazy.compactMap { button($0, d + 1) }.first }
-        if let v = t.view(atColumn: c, row: r, makeIfNecessary: true), let b = button(Element(object: v, window: w), 0) {
-            await b.press()
-            try? await Task.sleep(for: .milliseconds(300))
-            return
-        }
-        let f = t.convert(t.frameOfCell(atColumn: c, row: r), to: nil), p = NSPoint(x: f.minX + 30, y: f.midY)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
-                                          context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
-            try? await Task.sleep(for: .milliseconds(40))
-        }
-        try? await Task.sleep(for: .milliseconds(700))
-    }
+    private static var main: NSWindow? { NSApp.windows.first { $0.title == "Foxkeeper" } }
 
     /// Opens the menu bar menu with a real click, reads it, and optionally picks an item.
     private static func statusMenu(pick: String? = nil) async -> [String] {
@@ -183,67 +162,81 @@ import FoxkeeperCore
         func read(_ u: URL) -> String { (try? String(contentsOf: u, encoding: .utf8)) ?? "" }
         func profile(_ name: String) -> FirefoxProfile { model.profiles.first { $0.profile.name == name }!.profile }
         let work = paths.overrides.appending(path: "Work.js"), home = paths.overrides.appending(path: "Home.js")
+        func later(_ what: String, _ done: () -> Bool) async { await wait(until: done); check(done(), what) }
 
-        check(find("Telemetry is on: Studies") != nil, "the window warns that Studies is on")
+        check(find("Firefox still has telemetry on") != nil, "the window says that telemetry is on")
 
-        await press("Import…")
+        // Import.
+        await press("Import from a Profile…")
         await choose("Home", inPopUpShowing: "Choose…")
-        check(cell("browser.region.update.updated", "Setting") == nil, "import hides Firefox's own leftovers")
         await press("Import")
-        check(read(paths.master).contains("user_pref(\"network.trr.mode\", 3);"), "import fills master")
+        check(read(paths.master).contains("user_pref(\"network.trr.mode\", 3);") && !read(paths.master).contains("browser.region"), "import fills the file for everyone, without Firefox's leftovers")
         check(read(home).contains("safebrowsing.malware") && !read(paths.master).contains("safebrowsing"), "Safe Browsing stays with one profile")
         check(read(paths.masterShortcuts).contains("toggleSidebarKb"), "import takes the shortcuts")
-        check(!FileManager.default.fileExists(atPath: profile("Home").userJS.path), "importing changes nothing in Firefox")
+        await later("the window says the import isn't applied yet") { find("Not applied yet") != nil }
+        check(!FileManager.default.fileExists(atPath: profile("Home").userJS.path), "and nothing changed in Firefox")
 
-        check(cellText("sidebar.verticalTabs", "Master")?.contains("true") == true, "the table shows master's value")
-        await clickCell("sidebar.verticalTabs", "Work")
-        await press("Its own value", role: "AXRadioButton")
-        await press("false", role: "AXRadioButton")
-        await press("Save")
-        check(read(work).contains("user_pref(\"sidebar.verticalTabs\", false);"), "a profile's own value is saved to its file")
-        check(cellText("sidebar.verticalTabs", "Work")?.contains("false") == true, "and shown in the table")
+        // A switch counts right away, for one profile or everyone.
+        await press("Vertical tabs")
+        check(find("Find it in Firefox") != nil && find("sidebar.\u{200B}verticalTabs") != nil, "a setting's details show its about:config name")
+        await press("Vertical tabs, Work", role: nil)
+        await later("a profile's own value is saved") { read(work).contains("user_pref(\"sidebar.verticalTabs\", false);") }
+        await later("and applied to it") { read(profile("Work").userJS).contains("verticalTabs\", false") }
+        check(read(profile("Lab").userJS).contains("verticalTabs\", true"), "the others keep everyone's value")
+        await later("the list says who differs") { all().contains { $0.texts.contains { $0.hasPrefix("Vertical tabs") && $0.contains("Off in Work") } } }
+        check(!read(profile("Work").prefsJS).contains("verticalTabs"), "a profile's prefs.js isn't touched for that")
 
-        await clickCell("browser.uidensity", "Work")
-        await press("Firefox's default", role: "AXRadioButton")
-        await press("Save")
-        check(read(work).contains("firefox_default(\"browser.uidensity\");"), "“Firefox's default” is saved")
-
-        await clickCell("browser.urlbar.trimURLs", "Master")
-        // Files change all the time while Firefox runs. That must not close an open editor.
-        try? (read(profile("Lab").prefsJS) + "user_pref(\"signon.rememberSignons\", false);\n").write(to: profile("Lab").prefsJS, atomically: true, encoding: .utf8)
-        try? await Task.sleep(for: .seconds(3))
-        check(find("Delete", role: "AXButton") != nil, "an open editor survives a change made by Firefox")
-        try? (read(work) + "user_pref(\"aaa.typed.elsewhere\", 1);\n").write(to: work, atomically: true, encoding: .utf8)
+        // Files change all the time while Firefox runs. That must not disturb the window.
+        try? (read(work) + "user_pref(\"typed.elsewhere\", 1);\n").write(to: work, atomically: true, encoding: .utf8)
         try? await Task.sleep(for: .seconds(2))
-        check(cell("aaa.typed.elsewhere", "Work") != nil && find("Delete", role: "AXButton") != nil, "and a new row above it")
-        await press("Delete")
-        check(!read(paths.master).contains("trimURLs"), "a master setting can be deleted")
+        check(find("Vertical tabs, Work") != nil, "the details stay open when a file changes")
+        await press("Same as everyone")
+        await later("“Same as everyone” removes its own value, and only that") { !read(work).contains("verticalTabs") && read(work).contains("typed.elsewhere") }
 
-        await clickCell("toolkit.telemetry.unified", "Lab")
-        print("      visible:", all().filter { $0.window.title != "Foxkeeper" }.flatMap(\.texts))
-        check(find("Telemetry is always off. It can't be changed here.") != nil && find("Save", role: "AXButton") == nil, "telemetry can't be edited")
-        NSApp.windows.first { $0.title == "Foxkeeper" }?.makeKey()
+        await press("Window density")
+        await choosePopUp("Window density, Work", "Automatic (default)")
+        await later("a menu can leave a setting to Firefox in one profile") { read(work).contains("firefox_default(\"browser.uidensity\");") }
+        await press("Open previous windows and tabs, everyone", role: nil)
+        await later("a switch in the list changes it for everyone") { read(paths.master).contains("user_pref(\"browser.startup.page\", 1);") }
+        await press("Shorten addresses in the address bar")
+        await press("Leave it to Firefox")
+        await later("“Leave it to Firefox” stops managing it") { !read(paths.master).contains("trimURLs") }
 
-        // The Apply button inside Lab's card.
-        if let card = find("Profile Lab"), let apply = card.children.first(where: { $0.texts.contains("Apply") }) { await apply.press() } else { check(false, "find Lab's Apply button") }
-        try? await Task.sleep(for: .seconds(2))
-        check(read(profile("Lab").userJS).contains("verticalTabs\", true"), "Apply on one card writes that profile")
-        check(read(profile("Lab").customKeys).contains("toggleSidebarKb"), "with the shortcuts")
-        check(!FileManager.default.fileExists(atPath: profile("Work").userJS.path), "and leaves the others alone")
+        // Search finds unused settings too, by any name.
+        await type("cfr.features")
+        check(find("Left to Firefox so far") != nil && find("Recommend features as you browse") != nil, "search finds a setting by its about:config name")
+        await press("Recommend features as you browse, everyone", role: nil)
+        await later("switching it starts managing it") { read(paths.master).contains("cfr.features\", false") }
+        await press("Clear search")
 
+        // Home starts, and something is changed inside Firefox.
+        try? Data().write(to: profile("Home").lockFile)
+        try? read(profile("Home").userJS).replacingOccurrences(of: "sortByRecentlyUsed\", true", with: "sortByRecentlyUsed\", false").write(to: profile("Home").prefsJS, atomically: true, encoding: .utf8)
+        await later("a change made inside Firefox shows up") { find("Changed inside Firefox", role: "AXButton") != nil }
+        await press("Changed inside Firefox")
+        await press("Ctrl+Tab cycles")
+        await press("Use everywhere")
+        await later("and can be shared with everyone") { read(paths.master).contains("sortByRecentlyUsed\", false") }
+
+        await press("Telemetry")
+        check(find("Turn off “Allow Firefox to run feature studies”") != nil && all().contains { $0.texts.contains { $0.contains("Permissions and data") } }, "the telemetry page gives the right directions")
+        await press("Keyboard shortcuts")
+        check(find("Show or hide the sidebar") != nil && find("⌃S") != nil, "the shortcuts page lists them")
+        await press("Lab")
+        check(find("Lab does everything the same as everyone.") != nil, "a profile's page says when nothing differs")
+
+        // A change typed in another editor waits for Apply.
+        try? (read(paths.master) + "user_pref(\"typed.in.editor\", 1);\n").write(to: paths.master, atomically: true, encoding: .utf8)
+        await later("an edit in another editor waits") { find("Not applied yet") != nil }
         var menu = await statusMenu()
         print("      menu:", menu)
-        check(menu.contains { $0.hasPrefix("Lab") && $0.contains("Open to use") } && menu.contains { $0.hasPrefix("Work") && $0.contains("to apply") }, "the menu shows each profile's state")
-        check(menu.contains { $0.contains("Telemetry is on") }, "the menu warns about telemetry")
+        check(menu.contains { $0.hasPrefix("Lab") && $0.contains("Not applied yet") } && menu.contains { $0.contains("Telemetry is on") }, "the menu shows each profile's state and the telemetry warning")
         _ = await statusMenu(pick: "Apply to All Profiles")
-        try? await Task.sleep(for: .seconds(2))
-        check(read(profile("Work").userJS).contains("verticalTabs\", false") && !read(profile("Work").userJS).contains("uidensity"), "“Apply to All Profiles” works from the menu")
-        check(!read(profile("Work").prefsJS).contains("uidensity"), "and “Firefox's default” cleared the old value")
+        await later("“Apply to All Profiles” works from the menu") { read(profile("Lab").userJS).contains("typed.in.editor") }
+        check(read(profile("Lab").customKeys).contains("toggleSidebarKb"), "with the shortcuts")
+        try? await Task.sleep(for: .seconds(1))
         menu = await statusMenu()
         check(menu.contains("Apply to All Profiles (disabled)"), "then there is nothing left to apply")
-
-        await press("Shortcuts", role: "AXRadioButton")
-        check(find("Toggle sidebar") != nil && find("⌃S") != nil, "the shortcuts page lists them")
 
         NSApp.windows.first { $0.title == "Foxkeeper" }?.performClose(nil)
         try? await Task.sleep(for: .seconds(1))

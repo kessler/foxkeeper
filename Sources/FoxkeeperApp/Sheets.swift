@@ -81,7 +81,13 @@ struct ImportSheet: View {
                 let shown = candidates.filter { showState || !$0.looksLikeState }
                 Text("This only fills in your settings files. Nothing changes in Firefox until you apply.").foregroundStyle(.secondary)
                 Table(shown) {
-                    TableColumn("Setting") { Text($0.name).font(.body.monospaced()).lineLimit(1).truncationMode(.middle).help($0.name) }.width(min: 220, ideal: 360)
+                    TableColumn("Setting") { c in
+                        let item = Catalog.item(for: c.name, type: c.value)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.name.text(model.labels)).lineLimit(1)
+                            if item.isKnown { Text(c.name).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+                        }.help(c.name)
+                    }.width(min: 220, ideal: 360)
                     TableColumn("Value") { Text($0.value.display).lineLimit(1).help($0.value.display) }.width(min: 80, ideal: 140)
                     TableColumn("Goes to") { c in
                         Picker("Goes to", selection: target(of: c.name)) {
@@ -127,38 +133,36 @@ struct ShortcutsPage: View {
     @State private var replacing: ProfileSnapshot?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 16) {
                 if let master = snapshot.masterShortcuts {
-                    Text("These shortcuts are the same in every profile. Change them in Firefox, then make that profile's shortcuts the master.").foregroundStyle(.secondary)
+                    Text("These shortcuts are the same in every profile. To change one, change it in Firefox, then come back here and share that profile's shortcuts.").foregroundStyle(Theme.dusk)
                     Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
                         ForEach(master.keys.keys.sorted { shortcutName($0) < shortcutName($1) }, id: \.self) { id in
                             GridRow {
                                 Text(shortcutName(id)).help(id)
-                                Text(shortcutText(master.keys[id] ?? [:])).font(.body.monospaced())
+                                Text(shortcutText(master.keys[id] ?? [:])).font(.system(size: 13.5))
                             }
                         }
                     }
                 } else {
-                    Text("No shared shortcuts yet. Pick a profile whose custom shortcuts every profile should use.").foregroundStyle(.secondary)
+                    Text("Every profile has its own shortcuts. Pick one whose shortcuts everyone should use.").foregroundStyle(Theme.dusk)
                 }
                 Divider()
                 ForEach(snapshot.profiles) { p in
                     HStack {
-                        ProfileDot(profile: p)
+                        Avatar(look: model.look(p.id), size: 22)
                         Text(p.profile.name).frame(width: 160, alignment: .leading)
-                        Text(text(p.shortcuts)).foregroundStyle(.secondary)
+                        Text(text(p.shortcuts)).foregroundStyle(Theme.dusk)
                         Spacer()
                         if p.shortcuts == .notApplied { Button("Apply") { model.perform { try $0.applyShortcuts(p) } } }
                         if p.shortcuts == .different || p.shortcuts == .notManaged {
-                            if let own = p.ownShortcuts, !own.keys.isEmpty { Button("Use as Master") { model.perform { try $0.importShortcuts(from: p.profile) } } }
+                            if let own = p.ownShortcuts, !own.keys.isEmpty { Button("Share with Everyone") { model.perform { try $0.importShortcuts(from: p.profile) } } }
                         }
-                        if p.shortcuts == .different { Button("Replace with Master…") { replacing = p } }
+                        if p.shortcuts == .different { Button("Use Everyone's Instead…") { replacing = p } }
                     }
                 }
-            }
-            .padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
         }
+        .font(.system(size: 13.5)).buttonStyle(PillStyle())
         .confirmationDialog("Replace the shortcuts in \(replacing?.profile.name ?? "")?", isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }), presenting: replacing) { p in
             Button("Replace") { model.perform { try $0.applyShortcuts(p, replacingOwn: true) } }
         } message: { _ in Text("Its own shortcuts are backed up first.") }
@@ -167,7 +171,7 @@ struct ShortcutsPage: View {
     private func text(_ s: Shortcuts.Status) -> String {
         switch s {
         case .notManaged: return "Not shared"
-        case .inSync: return "Same as master"
+        case .inSync: return "Same as everyone"
         case .notApplied: return "Not applied yet"
         case .waiting: return "Applied when this profile closes"
         case .different: return "Has its own shortcuts"

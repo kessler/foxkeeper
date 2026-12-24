@@ -95,7 +95,16 @@ The other shared prefs are shown as "managed by Firefox" and left alone.
 
 ## D4 / D5 — The app
 
-**Form:** both a menu-bar item (profile status, pending changes, restart) and a window (the settings table, editing, undo).
+**Form:** a menu-bar item (profile status, apply) and a window.
+
+**The window** is one list of settings, not a table of internals. Decisions behind it:
+
+- A setting has Firefox's own label and page, read from the installed Firefox. `Catalog.swift` links about:config names to them. Settings Firefox has no label for get a plain name of ours; unknown ones show their about:config name.
+- Internal settings that Firefox changes together are one entry (strict tracking protection is 11 of them).
+- A profile only appears under a setting where it differs. Strong colour only marks a profile or something that needs attention.
+- Details are a panel on the right that can stay open or closed, not a second mode.
+- A switch in the window is saved and applied at once. Files edited elsewhere, and imports, wait for Apply unless automatic applying is on.
+- `CatalogTests` fails when a Firefox update renames a label.
 
 **Structure:** SwiftPM, like Pointsman. A pure, unit-tested core library (profile discovery, `user.js` generation, diffs) and a SwiftUI app on top.
 

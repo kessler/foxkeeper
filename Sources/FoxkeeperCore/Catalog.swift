@@ -130,7 +130,7 @@ public enum Catalog {
 
         toggle(.search, "search-show-search-term-option-2", "Show search terms in the address bar on results pages", "browser.urlbar.showSearchTerms.enabled"),
 
-        Item(page: .privacy, name: Name(id: "preferences-etp-status-header", fallback: "Enhanced Tracking Protection"), detailID: "preferences-etp-level-strict", detail: nil,
+        Item(page: .privacy, name: Name(id: "preferences-etp-status-header", fallback: "Enhanced Tracking Protection"), detailID: "preferences-etp-status-header", detail: nil,
              prefs: ["browser.contentblocking.category"] + strict.keys.filter { $0 != "browser.contentblocking.category" }.sorted(), kind: .choice,
              options: [Option(name: Name(id: "preferences-etp-level-standard", fallback: "Standard (default)"), values: standard.mapValues { $0 }),
                        Option(name: Name(id: "preferences-etp-level-strict", fallback: "Strict"), values: strict.mapValues { $0 })]),

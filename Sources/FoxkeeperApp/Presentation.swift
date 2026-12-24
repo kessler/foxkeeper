@@ -2,120 +2,36 @@ import AppKit
 import FoxkeeperCore
 import SwiftUI
 
-extension PrefStatus {
-    var title: String {
-        switch self {
-        case .inSync: return "In sync"
-        case .notApplied: return "Not applied yet"
-        case .waitingForRestart: return "Waiting for restart"
-        case .changedInFirefox: return "Changed in Firefox"
-        case .unknown: return "Can't tell"
-        case .telemetryOn: return "Telemetry is on"
-        }
-    }
-
-    func explanation(isReset: Bool) -> String {
-        switch self {
-        case .inSync: return "Firefox has this value."
-        case .notApplied: return "Your settings files changed since the last apply."
-        case .waitingForRestart: return isReset ? "Takes effect when this profile closes." : "Written to the profile. Takes effect the next time it starts."
-        case .changedInFirefox(let v):
-            let now = v.map { "now \($0.display)" } ?? "back to Firefox's default"
-            return isReset ? "Changed in Firefox: \(now)." : "Changed in Firefox: \(now). It resets at the next start unless you keep it."
-        case .unknown: return "Firefox hasn't stored a value, and its default isn't published. It's most likely the default."
-        case .telemetryOn: return "Firefox shares this switch between profiles and has it on. Turn it off in one profile: Settings › Privacy & Security."
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .inSync: return .green
-        case .notApplied: return .blue
-        case .waitingForRestart: return .yellow
-        case .changedInFirefox: return .orange
-        case .unknown: return .gray
-        case .telemetryOn: return .red
-        }
-    }
-
-    /// Shape as well as colour, so the difference doesn't depend on colour alone.
-    var symbol: String {
-        switch self {
-        case .inSync: return "checkmark.circle.fill"
-        case .notApplied: return "arrow.up.circle.fill"
-        case .waitingForRestart: return "clock.fill"
-        case .changedInFirefox: return "exclamationmark.circle.fill"
-        case .unknown: return "questionmark.circle"
-        case .telemetryOn: return "exclamationmark.triangle.fill"
-        }
-    }
-
-    /// Only these get a symbol in the table. When all is well, or a value just waits for its profile to start, it stays quiet.
-    var needsAttention: Bool {
-        switch self {
-        case .notApplied, .changedInFirefox, .telemetryOn: return true
-        case .inSync, .waitingForRestart, .unknown: return false
-        }
-    }
-}
-
 extension ProfileSnapshot {
-    var color: Color {
-        guard let c = profile.colorARGB else { return .gray }
-        return Color(red: Double(c >> 16 & 0xff) / 255, green: Double(c >> 8 & 0xff) / 255, blue: Double(c & 0xff) / 255)
-    }
-
-    private var waitingCount: Int { count { $0 == .waitingForRestart } }
-
-    /// "restart to use 60 settings". A closed profile only has to be opened.
-    private var waitingText: String? {
-        guard waitingCount > 0 else { return nil }
-        return "\(isRunning ? "restart" : "open") to use \(waitingCount) setting\(waitingCount == 1 ? "" : "s")"
-    }
-
-    /// Said once above the column instead of on every row.
-    var columnTitle: String { profile.name + (waitingCount == 0 ? "" : isRunning ? "  ↻ restart to use" : "  ↻ open to use") }
-
-    /// "3 to apply, 1 changed in Firefox"
-    var summary: String {
-        var parts: [String] = []
-        func add(_ n: Int, _ text: String) { if n > 0 { parts.append("\(n) \(text)") } }
-        add(count { $0 == .notApplied }, "to apply")
-        if let waitingText { parts.append(waitingText) }
-        add(count { if case .changedInFirefox = $0 { return true }; return false }, "changed in Firefox")
-        switch shortcuts {
-        case .notApplied: parts.append("shortcuts to apply")
-        case .waiting: parts.append("shortcuts waiting for close")
-        case .different: parts.append("has its own shortcuts")
-        case .inSync, .notManaged: break
-        }
-        if cleanupCount > 0 { parts.append("\(cleanupCount) to put back when it closes") }
-        guard let first = parts.first else { return "Up to date" }
-        parts[0] = first.prefix(1).uppercased() + first.dropFirst()
-        return parts.joined(separator: ", ")
-    }
-
-    func isReset(_ name: String) -> Bool { settings.resets.contains(name) }
-}
-
-struct ProfileDot: View {
-    let profile: ProfileSnapshot
-    var body: some View {
-        Circle().fill(profile.color).stroke(.secondary.opacity(0.6), lineWidth: 1).frame(width: 10, height: 10).accessibilityHidden(true)
-    }
+    /// Some settings only start counting when Firefox next starts this profile.
+    var isWaiting: Bool { count { $0 == .waitingForRestart } > 0 }
 }
 
 /// Menus only show images, not drawn shapes.
-@MainActor func dotImage(_ p: ProfileSnapshot) -> Image {
+@MainActor func dotImage(_ look: ProfileLook) -> Image {
     let image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
         let path = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
-        NSColor(p.color).setFill()
+        NSColor(look.fill).setFill()
         path.fill()
-        NSColor.secondaryLabelColor.setStroke()
-        path.stroke()
         return true
     }
     return Image(nsImage: image)
+}
+
+extension FirefoxLabels {
+    var telemetryPage: String { texts["pane-permissions-data-title2"]?.label ?? "Permissions and data" }
+
+    /// Firefox's own wording for the telemetry switches it shares between profiles.
+    func telemetryTitle(_ name: String) -> String {
+        let id: String
+        switch name {
+        case "datareporting.healthreport.uploadEnabled": id = "data-collection-health-report"
+        case "datareporting.usage.uploadEnabled": id = "data-collection-usage-ping"
+        case "app.shield.optoutstudies.enabled": id = "data-collection-run-studies"
+        default: id = "data-collection-backlogged-crash-reports"
+        }
+        return texts[id]?.label ?? KnownPrefs.title(ofSharedTelemetry: name)
+    }
 }
 
 /// One custom shortcut in readable form, e.g. "⇧⌘N".
@@ -127,8 +43,16 @@ func shortcutText(_ key: [String: String]) -> String {
     return symbols.filter { !modifiers.isDisjoint(with: $0.0) }.map(\.1).joined() + base.uppercased()
 }
 
-/// "key_addTabSplitView" -> "Add tab split view". Firefox has no published names for these.
+private let shortcutNames = [
+    "addBookmarkAsKb": "Bookmark this tab", "bookmarkAllTabsKb": "Bookmark all tabs", "manBookmarkKb": "Manage bookmarks", "viewBookmarksSidebarKb": "Bookmarks sidebar",
+    "openFileKb": "Open a file", "key_undoCloseWindow": "Reopen closed window", "key_privatebrowsing": "New private window", "key_copyTabURL": "Copy the tab's address",
+    "toggleSidebarKb": "Show or hide the sidebar", "key_addTabSplitView": "Add tab to split view", "key_gotoHistory": "History sidebar", "key_openDownloads": "Downloads",
+    "key_openAddons": "Extensions and themes", "key_savePage": "Save page", "key_newNavigator": "New window", "key_newNavigatorTab": "New tab", "key_restoreLastClosedTabOrWindowOrSession": "Reopen closed tab",
+]
+
+/// Firefox's ids aren't meant to be read, so the common ones have names. "key_someOther" -> "Some other".
 func shortcutName(_ id: String) -> String {
+    if let known = shortcutNames[id] { return known }
     var s = id
     if s.hasPrefix("key_") { s.removeFirst(4) }
     if s.hasSuffix("Kb") || s.hasSuffix("Cmd") { s.removeLast(s.hasSuffix("Kb") ? 2 : 3) }

@@ -49,7 +49,8 @@ struct FoxkeeperApp: App {
         Window("Foxkeeper", id: "main") {
             MainWindow(delegate: delegate).environment(model)
         }
-        .defaultSize(width: 1000, height: 680)
+        .defaultSize(width: 1120, height: 760)
+        .windowStyle(.hiddenTitleBar)
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
 
@@ -74,9 +75,9 @@ struct MenuContent: View {
         case .ready:
             ForEach(model.profiles) { p in
                 Button(action: open) {
-                    dotImage(p)
+                    dotImage(model.look(p.id))
                     Text(p.profile.name + (p.isRunning ? " (open)" : ""))
-                    Text(p.settings.hasErrors ? "The settings files have errors" : p.summary)
+                    Text(model.summary(p))
                 }
             }
             if model.profiles.contains(where: { !$0.telemetryStillOn.isEmpty }) {

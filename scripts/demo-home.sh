@@ -13,9 +13,27 @@ printf '[Profile0]\nName=x\nIsRelative=1\nPath=Profiles/bb.work\nStoreID=demo\n'
 cat > "$F/Profiles/aa.home/prefs.js" <<'PREFS'
 user_pref("browser.region.update.updated", 1766450000);
 user_pref("browser.safebrowsing.malware.enabled", false);
+user_pref("browser.safebrowsing.phishing.enabled", false);
 user_pref("browser.uidensity", 1);
 user_pref("browser.urlbar.trimURLs", false);
 user_pref("network.trr.mode", 3);
+user_pref("browser.contentblocking.category", "strict");
+user_pref("browser.ctrlTab.sortByRecentlyUsed", true);
+user_pref("browser.startup.page", 3);
+user_pref("dom.security.https_only_mode", true);
+user_pref("privacy.annotate_channels.strict_list.enabled", true);
+user_pref("privacy.bounceTrackingProtection.mode", 1);
+user_pref("privacy.fingerprintingProtection", true);
+user_pref("privacy.query_stripping.enabled", true);
+user_pref("privacy.query_stripping.enabled.pbmode", true);
+user_pref("privacy.trackingprotection.consentmanager.skip.pbmode.enabled", false);
+user_pref("privacy.trackingprotection.emailtracking.enabled", true);
+user_pref("privacy.trackingprotection.enabled", true);
+user_pref("privacy.trackingprotection.socialtracking.enabled", true);
+user_pref("network.http.referer.disallowCrossSiteRelaxingDefault.top_navigation", true);
+user_pref("layout.css.prefers-color-scheme.content-override", 0);
+user_pref("browser.translations.neverTranslateLanguages", "de,fr");
+user_pref("some.setting.foxkeeper.does.not.know", true);
 user_pref("sidebar.verticalTabs", true);
 user_pref("signon.rememberSignons", false);
 PREFS
