@@ -39,6 +39,7 @@ import SwiftUI
         await shot("shortcuts", .shortcuts, model, folder)
         await shot("search", .all, model, folder, search: "tab")
         await shot("light", .all, model, folder, selected: "browser.contentblocking.category", light: true)
+        await shot("details-light", .all, model, folder, selected: "browser.safebrowsing.malware.enabled", light: true)
         print("shots: done")
         exit(0)
     }
@@ -51,12 +52,31 @@ import SwiftUI
         await render(name, HomeView(snapshot: s, place: place, selected: selected, search: search), NSSize(width: 1120, height: 760), model, folder, light: light)
     }
 
-    private static func render(_ name: String, _ view: some View, _ size: NSSize, _ model: AppModel, _ folder: URL, light: Bool) async {
+    /// The window as it looks on a desktop, for the README.
+    private struct Framed<Content: View>: View {
+        let content: Content
+        var body: some View {
+            content.overlay(alignment: .topLeading) {
+                HStack(spacing: 8) { ForEach([Color(red: 1, green: 0.37, blue: 0.34), Color(red: 1, green: 0.74, blue: 0.18), Color(red: 0.16, green: 0.78, blue: 0.25)], id: \.self) { Circle().fill($0).frame(width: 12, height: 12) } }.padding(18)
+            }
+            .clipShape(.rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.15), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.35), radius: 22, y: -12)  // Drawn into a bitmap, shadows fall the other way.
+            .padding(EdgeInsets(top: 24, leading: 36, bottom: 48, trailing: 36))
+        }
+    }
+    private static let framed = ProcessInfo.processInfo.environment["FOXKEEPER_SHOTS_FRAMED"] != nil
+
+    private static func render(_ name: String, _ view: some View, _ inner: NSSize, _ model: AppModel, _ folder: URL, light: Bool) async {
+        let size = framed ? NSSize(width: inner.width + 72, height: inner.height + 72) : inner
         let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
         w.titlebarAppearsTransparent = true
         w.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
-        w.contentView = NSHostingView(rootView: view.environment(model).frame(width: size.width, height: size.height).background(Theme.den).foregroundStyle(Theme.ink))
+        w.contentView = NSHostingView(rootView: Group {
+            let window = view.environment(model).frame(width: inner.width, height: inner.height).background(Theme.den).foregroundStyle(Theme.ink)
+            if framed { Framed(content: window) } else { window }
+        })
+        if framed { w.isOpaque = false; w.backgroundColor = .clear }
         w.orderBack(nil)
         await pause(0.6)
         guard let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
