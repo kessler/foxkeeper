@@ -100,7 +100,8 @@ final class TempHome {
         #expect(d.values.count > 2000)
         #expect(d.values["browser.urlbar.trimURLs"] == .bool(true))
         #expect(d.sticky.contains("browser.uidensity"))
-        #expect(d.values["privacy.query_stripping.enabled"] == nil, "compiled-in defaults are unknown")
+        #expect(d.values["privacy.query_stripping.enabled"] == .bool(false), "compiled in, known from the catalog")
+        #expect(d.values["dom.webnotifications.enabled"] == nil, "compiled in and not in the catalog, so unknown")
     }
 
     @Test func importHidesLeftoversButNotRealSettings() {
