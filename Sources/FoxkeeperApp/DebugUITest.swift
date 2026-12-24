@@ -83,7 +83,13 @@ import FoxkeeperCore
         return nil
     }
 
+    /// Waits up to three seconds: windows and popovers open and close with an animation.
+    private static func wait(until done: () -> Bool) async {
+        for _ in 0..<30 where !done() { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
     private static func press(_ text: String, role: String? = "AXButton") async {
+        await wait { find(text, role: role) != nil }
         guard let e = find(text, role: role) else {
             print("      visible:", Set(all().flatMap(\.texts)).sorted().prefix(80).map { String($0.prefix(60)) })
             check(false, "find “\(text)”")
@@ -122,6 +128,8 @@ import FoxkeeperCore
     }
 
     private static func clickCell(_ setting: String, _ column: String) async {
+        // A click while the previous editor is still closing only closes it.
+        await wait { !NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("Popover") } }
         guard let (t, r, c) = cell(setting, column), let w = t.window else { check(false, "find the cell for \(setting) in \(column)"); return }
         t.scrollRowToVisible(r)
         try? await Task.sleep(for: .milliseconds(400))
@@ -201,6 +209,13 @@ import FoxkeeperCore
         check(read(work).contains("firefox_default(\"browser.uidensity\");"), "“Firefox's default” is saved")
 
         await clickCell("browser.urlbar.trimURLs", "Master")
+        // Files change all the time while Firefox runs. That must not close an open editor.
+        try? (read(profile("Lab").prefsJS) + "user_pref(\"signon.rememberSignons\", false);\n").write(to: profile("Lab").prefsJS, atomically: true, encoding: .utf8)
+        try? await Task.sleep(for: .seconds(3))
+        check(find("Delete", role: "AXButton") != nil, "an open editor survives a change made by Firefox")
+        try? (read(work) + "user_pref(\"aaa.typed.elsewhere\", 1);\n").write(to: work, atomically: true, encoding: .utf8)
+        try? await Task.sleep(for: .seconds(2))
+        check(cell("aaa.typed.elsewhere", "Work") != nil && find("Delete", role: "AXButton") != nil, "and a new row above it")
         await press("Delete")
         check(!read(paths.master).contains("trimURLs"), "a master setting can be deleted")
 

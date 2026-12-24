@@ -1,10 +1,27 @@
 import FoxkeeperCore
 import SwiftUI
 
+/// The cell whose editor is open. Kept by the table, not the cell: refreshing the table can replace cells,
+/// and a replaced cell would forget that its editor was just opened.
+struct EditedCell: Equatable {
+    var setting: String
+    /// nil: master.
+    var profile: String?
+}
+
+extension Binding where Value == EditedCell? {
+    func isOpen(_ cell: EditedCell) -> Binding<Bool> {
+        Binding<Bool>(get: { wrappedValue == cell }, set: { open in
+            if open { wrappedValue = cell } else if wrappedValue == cell { wrappedValue = nil }
+        })
+    }
+}
+
 struct SettingsTable: View {
     let snapshot: Snapshot
     let search: String
     let show: SettingsView.Show
+    @State private var edited: EditedCell?
 
     struct Row: Identifiable, Hashable { var id: String }
 
@@ -30,9 +47,9 @@ struct SettingsTable: View {
             Table(of: Row.self) {
                 TableColumn("Setting") { Text($0.id).font(.body.monospaced()).lineLimit(1).truncationMode(.middle).help($0.id).textSelection(.enabled) }
                     .width(min: 200, ideal: 340)
-                TableColumn("Master") { MasterCell(name: $0.id, master: snapshot.master) }.width(min: 90, ideal: 130)
+                TableColumn("Master") { MasterCell(name: $0.id, master: snapshot.master, edited: $edited) }.width(min: 90, ideal: 130)
                 TableColumnForEach(snapshot.profiles) { p in
-                    TableColumn(p.profile.name) { ProfileCell(name: $0.id, p: p, master: snapshot.master) }.width(min: 100, ideal: 150)
+                    TableColumn(p.profile.name) { ProfileCell(name: $0.id, p: p, master: snapshot.master, edited: $edited) }.width(min: 100, ideal: 150)
                 }
             } rows: {
                 Section(own.isEmpty ? "Your settings: none yet. Import them from a tuned profile, or add one." : "Your settings") { ForEach(own) { TableRow($0) } }
@@ -45,20 +62,21 @@ struct SettingsTable: View {
 struct MasterCell: View {
     let name: String
     let master: SettingsFile
-    @State private var editing = false
+    @Binding var edited: EditedCell?
 
     var body: some View {
         if let off = KnownPrefs.telemetryOff[name] {
             Label(off.display, systemImage: "lock.fill").foregroundStyle(.secondary).help("Telemetry is always off")
         } else {
             let value: PrefValue? = if case .value(let v)? = master.entries[name] { v } else { nil }
-            Button { editing = true } label: {
+            let editing = $edited.isOpen(EditedCell(setting: name))
+            Button { editing.wrappedValue = true } label: {
                 Text(value?.display ?? "—").foregroundStyle(value == nil ? .tertiary : .primary).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Master value of \(name): \(value?.display ?? "not set")")
-            .popover(isPresented: $editing) { MasterEditor(name: name, value: value) { editing = false } }
+            .popover(isPresented: editing) { MasterEditor(name: name, value: value) { editing.wrappedValue = false } }
         }
     }
 }
@@ -67,12 +85,13 @@ struct ProfileCell: View {
     let name: String
     let p: ProfileSnapshot
     let master: SettingsFile
-    @State private var editing = false
+    @Binding var edited: EditedCell?
 
     var body: some View {
         let status = p.status(name)
         let own = p.override.entries[name] != nil && KnownPrefs.telemetryOff[name] == nil
-        Button { editing = true } label: {
+        let editing = $edited.isOpen(EditedCell(setting: name, profile: p.id))
+        Button { editing.wrappedValue = true } label: {
             HStack(spacing: 5) {
                 if p.names.contains(name) { Image(systemName: status.symbol).foregroundStyle(status.color).help(status.title) }
                 Text(text(status)).lineLimit(1).fontWeight(own ? .semibold : .regular).foregroundStyle(own ? .primary : .secondary)
@@ -82,7 +101,7 @@ struct ProfileCell: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(name) in \(p.profile.name): \(text(status)), \(status.title)")
-        .popover(isPresented: $editing) { ProfileCellEditor(name: name, p: p, master: master) { editing = false } }
+        .popover(isPresented: editing) { ProfileCellEditor(name: name, p: p, master: master) { editing.wrappedValue = false } }
     }
 
     private func text(_ status: PrefStatus) -> String {
