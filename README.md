@@ -90,9 +90,6 @@ Foxkeeper is careful with them:
 - When you stop managing a setting, the profile goes back to what it had before.
 - It makes no network connections.
 
-It's also young: one person uses it, on macOS 26 and Firefox 162. On macOS 27, apps have to ask before they can open Firefox's folder.
-Foxkeeper does ask, but that part hasn't been tested on macOS 27 yet.
-
 ## Install
 
 There's no download yet, so you build it yourself. You need macOS 26, Xcode, and a signing certificate, which is free: in Xcode, open
@@ -141,3 +138,8 @@ together. See [third-party notices](THIRD_PARTY_NOTICES.md).
 The icon was traced from a picture made with Gemini.
 
 Foxkeeper is an independent project. It isn't made or endorsed by Mozilla. Firefox is a trademark of the Mozilla Foundation.
+
+## License
+
+Copyright 2026 kessler. [Apache 2.0](LICENSE), except the parts that came from Pointsman, which stay under
+[its MIT license](THIRD_PARTY_NOTICES.md).
