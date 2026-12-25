@@ -77,9 +77,10 @@ public enum PrefStatus: Equatable, Hashable, Sendable {
         if let off = KnownPrefs.sharedTelemetry[name], let s = shared[name], s != off { return .telemetryOn }
         guard desired == applied else { return .notApplied }
         guard let want = desired, current != want else { return .inSync }
+        // prefs.js leaves out what equals the default, so a missing setting may already have the value we want.
+        if current == nil, defaults.values[name] == want { return .inSync }
         guard startedSinceApply else { return .waitingForRestart }
         if let current { return .changedInFirefox(current) }
-        guard let d = defaults.values[name] else { return .unknown }
-        return d == want ? .inSync : .changedInFirefox(nil)
+        return defaults.values[name] == nil ? .unknown : .changedInFirefox(nil)
     }
 }

@@ -46,6 +46,9 @@ keep it in this profile, or use it everywhere?
 
 **It shares keyboard shortcuts too.** Customize them in one profile, then give them to all of them.
 
+**It restarts a profile for you.** Some changes need Firefox to restart. Foxkeeper offers to do it, one profile at a time, and
+warns you first if that profile won't bring its tabs back.
+
 **It starts from what you have.** Import the settings of a profile you already like, and choose what every profile should
 share and what should stay put.
 

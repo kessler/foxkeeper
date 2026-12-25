@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import FoxkeeperCore
 
@@ -20,19 +20,26 @@ final class HeadlessFirefox {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
+        try connect(port: port)
+    }
+
+    /// Talks to a Firefox that something else started with `MOZ_MARIONETTE`.
+    init(attachingTo port: UInt16) throws { try connect(port: port) }
+
+    private func connect(port: UInt16) throws {
         var address = sockaddr_in(sin_len: UInt8(MemoryLayout<sockaddr_in>.size), sin_family: sa_family_t(AF_INET), sin_port: port.bigEndian,
                                   sin_addr: in_addr(s_addr: inet_addr("127.0.0.1")), sin_zero: (0, 0, 0, 0, 0, 0, 0, 0))
         for _ in 0..<150 {
             fd = socket(AF_INET, SOCK_STREAM, 0)
             let rc = withUnsafePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
             }
             if rc == 0 { break }
             close(fd)
             fd = -1
             usleep(200_000)
         }
-        guard fd >= 0 else { process.terminate(); throw Failure(description: "Firefox didn't start") }
+        guard fd >= 0 else { if process.isRunning { process.terminate() }; throw Failure(description: "Firefox didn't start") }
         var timeout = timeval(tv_sec: 30, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         _ = try receive()
@@ -47,7 +54,7 @@ final class HeadlessFirefox {
     func quit() throws {
         _ = try command("Marionette:Quit", ["flags": ["eAttemptQuit"]])
         close(fd)
-        process.waitUntilExit()
+        if process.processIdentifier > 0 { process.waitUntilExit() }
     }
 
     private func command(_ name: String, _ params: [String: Any]) throws -> Any? {
@@ -146,5 +153,43 @@ struct FirefoxE2ETests {
         #expect(try pref(f, "browser.urlbar.trimURLs") == .bool(true))
         #expect(try pref(f, "layout.spellcheckDefault") == .int(2))
         try f.quit()
+    }
+
+    @Test(.timeLimit(.minutes(2)), arguments: [true, false])
+    func restartsOneProfileAndLeavesTheOtherOpen(reopensTabs: Bool) async throws {
+        let h = try TempHome()
+        let marionette = "user_pref(\"remote.prefs.recommended\", false);\nuser_pref(\"marionette.port\", "
+        let work = try h.makeProfile("e2e.work", prefs: marionette + "2952);\nuser_pref(\"layout.spellcheckDefault\", 2);\n")
+        let other = try h.makeProfile("e2e.other", prefs: marionette + "2953);\n")
+        try h.register([(work, "Work"), (other, "Other")])
+        let engine = Engine(paths: h.paths, defaults: try FirefoxDefaults.read(app: URL(filePath: "/Applications/Firefox.app")))
+        func snapshot() throws -> ProfileSnapshot { try #require(try engine.load().profiles.first { $0.profile.name == "Work" }) }
+        let page = "user_pref(\"browser.startup.page\", \(reopensTabs ? 3 : 1));\n"
+        try h.write(page + "user_pref(\"layout.spellcheckDefault\", 0);\n", h.paths.master)
+        try engine.apply(snapshot())
+
+        let o = try HeadlessFirefox(other, home: h.paths.home, port: 2953)
+        let first = try HeadlessFirefox(work, home: h.paths.home, port: 2952)
+        _ = try first.js("window.gBrowser.addTrustedTab('about:license');")
+        try await Task.sleep(for: .seconds(2))
+        try h.write(page, h.paths.master)
+        try engine.apply(snapshot())
+        let waiting = try snapshot()
+        #expect(waiting.waitingChanges == 1, "\(waiting.names.filter { waiting.status($0) == .waitingForRestart }) \(waiting.cleanupNames)")
+        #expect(waiting.reopensTabs == reopensTabs)
+
+        try await engine.restart(work, environment: ["CFFIXED_USER_HOME": h.paths.home.path, "HOME": h.paths.home.path,
+                                                     "MOZ_HEADLESS": "1", "MOZ_MARIONETTE": "1", "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"])
+        let pid = try #require(try ProfileLock.owner(of: work))
+        #expect(pid != first.process.processIdentifier)
+        #expect(!first.process.isRunning)
+        #expect(o.process.isRunning, "the other profile stays open")
+        let second = try HeadlessFirefox(attachingTo: 2952)
+        try await Task.sleep(for: .seconds(2))
+        #expect(try snapshot().waitingChanges == 0)
+        #expect(try second.js("return Services.prefs.getIntPref('layout.spellcheckDefault');") as? Int == 2, "the dropped setting is back to what it was")
+        #expect(try second.js("return window.gBrowser.tabs.some(t => t.linkedBrowser.currentURI.spec == 'about:license');") as? Bool == reopensTabs)
+        try second.quit()
+        try o.quit()
     }
 }

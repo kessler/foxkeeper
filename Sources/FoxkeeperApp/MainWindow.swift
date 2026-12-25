@@ -19,7 +19,22 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 860, minHeight: 520).background(Theme.den).foregroundStyle(Theme.ink)
+        .alert(restartTitle, isPresented: Binding(get: { model.askToRestart != nil }, set: { if !$0 { model.askToRestart = nil } }), presenting: model.askToRestart) { p in
+            Button(p.reopensTabs ? "Restart" : "Restart and Lose Tabs", role: p.reopensTabs ? nil : .destructive) { model.restart(p) }
+            Button("Cancel", role: .cancel) {}
+        } message: { p in
+            Text(p.reopensTabs
+                ? "Firefox closes this profile and opens it again with the same tabs. Private windows and half-filled forms don't come back."
+                : "This profile isn't set to reopen its tabs, so all its open windows and tabs will be gone. So will private windows and half-filled forms. Save what you need first.")
+        }
         .alert("That didn't work", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {} message: { Text(model.alert ?? "") }
+    }
+}
+
+extension MainWindow {
+    private var restartTitle: String {
+        guard let p = model.askToRestart else { return "" }
+        return p.reopensTabs ? "Restart \(p.profile.name)?" : "\(p.profile.name)'s tabs won't come back"
     }
 }
 
@@ -254,6 +269,7 @@ struct ProfileHeader: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(model.summary(p) + (p.isRunning ? ". It's open in Firefox now." : ".")).font(.system(size: 13.5)).foregroundStyle(Theme.dusk)
             HStack {
+                if model.needRestart.contains(where: { $0.id == p.id }) { Button("Restart \(p.profile.name)…") { model.askToRestart = p }.buttonStyle(PillStyle(prominent: true)).disabled(model.restarting.contains(p.id)) }
                 if model.needsApply(p) { Button("Apply to \(p.profile.name)") { model.apply([p]) }.buttonStyle(PillStyle(prominent: true)).disabled(p.settings.hasErrors) }
                 Button("Open Its Settings File") { model.openInEditor(p.overrideURL) }.buttonStyle(PillStyle()).help(p.overrideURL.path)
             }
@@ -294,6 +310,17 @@ struct Notices: View {
             if !pending.isEmpty {
                 Notice(color: Theme.ink, title: "Not applied yet", detail: "\(pending.map(\.profile.name).formatted()) \(pending.count == 1 ? "hasn't" : "haven't") got your latest settings.") {
                     Button("Apply") { model.apply(pending) }.buttonStyle(PillStyle(prominent: true))
+                }
+            }
+            ForEach(model.needRestart) { p in
+                let n = p.waitingChanges
+                if model.restarting.contains(p.id) {
+                    Notice(color: Theme.ink, title: "Restarting \(p.profile.name)…", detail: "If Firefox is asking you something, answer it there.") { ProgressView().controlSize(.small) }
+                } else if !model.isPostponed(p) {
+                    Notice(color: Theme.ink, title: "\(p.profile.name) needs a restart to finish \(n) change\(n == 1 ? "" : "s")", detail: "Other profiles stay open. Later is fine too: it happens by itself once you close this profile and open it again.") {
+                        Button("Later") { model.postpone(p) }.buttonStyle(PillStyle())
+                        Button("Restart Now…") { model.askToRestart = p }.buttonStyle(PillStyle(prominent: true))
+                    }
                 }
             }
             if !master.isEmpty { fileNotice("The settings file for everyone", master, model.paths.master) }

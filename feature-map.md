@@ -34,6 +34,7 @@ master.js + profiles/<name>.js + telemetry off  ──CompiledSettings──▶ 
 | Combine everyone, override and telemetry; file problems | Core `CompiledSettings` | `EngineTests` |
 | Status of a setting (in sync, waiting, changed in Firefox…) | Core `PrefStatus` in `CompiledSettings.swift` | `EngineTests` |
 | Apply, back up, put dropped settings back | Core `Engine.apply`, `finishWaitingChanges`; `UserJS`, `AppState` | `EngineTests`, `FirefoxE2ETests` |
+| Restart an open profile, with a warning if its tabs won't reopen | Core `Restart.swift`; App `AppModel.restart`, `Notices`, `ProfileHeader`, the alert in `MainWindow` | `EngineTests`, `FirefoxE2ETests`, `make uitest` |
 | Firefox's labels, pages, options, grouped settings | Core `Catalog`, `FirefoxLabels`, `FirefoxDefaults` | `CatalogTests` |
 | Rows, search, set for everyone or one profile, keep a change made in Firefox | Core `SettingRow.swift` | `CatalogTests` |
 | Telemetry always off; Firefox's shared switches | Core `KnownPrefs`; App `TelemetryPage` | `EngineTests`, `make uitest` |
@@ -61,6 +62,9 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 5. **Cookies, logins, history and session files are never opened**, and the app makes no network connections.
 6. **A click in the window applies right away. Imports and edits made in another editor wait for Apply.**
 7. **Shortcuts set inside a profile are never replaced without asking.**
+8. **Restarting never forces Firefox to quit, never touches a program that isn't Firefox, and always asks first**, with a stronger
+   warning when the profile won't reopen its tabs.
+9. **`state.json` is read, changed and saved under `Engine.turn`**, because a restart, a refresh and a click run at the same time.
 
 ## Firefox facts that are easy to get wrong
 
@@ -69,10 +73,12 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 - Firefox sets about 25 shared settings (`SharedPrefs` in that store) again **after** reading `user.js`, main telemetry switches
   included. We can only warn about those.
 - A value equal to Firefox's default is usually missing from `prefs.js`. Defaults come from files in `Firefox.app`, and from
-  `Catalog.compiledDefaults` for those compiled into Firefox. Otherwise the status is `unknown`.
+  `Catalog.compiledDefaults` for those compiled into Firefox. Otherwise the status is `unknown`, or `waitingForRestart` after any
+  newer apply.
 - `.parentlock` always exists. Only the `fcntl` lock on it says whether the profile is open, and by which process. Its date is the
   last start. Closing any descriptor of it drops our own lock, so everything goes through `ProfileLock`.
 - Quit Firefox with `NSRunningApplication.terminate()`. `SIGTERM` kills it without saving.
+- Open one profile next to others with `--profile <folder>` and `createsNewApplicationInstance`.
 - The test interface (Marionette) changes some defaults itself, so a few statuses differ from a real profile.
 
 ## macOS facts that are easy to get wrong
@@ -86,7 +92,7 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 |---|---|
 | `make test` | Unit tests |
 | `make e2e` | A real, headless Firefox with a throwaway profile |
-| `make uitest` | Clicks through the app on made-up profiles. Shows a window for about 25 seconds, so run it once, not in a loop |
+| `make uitest` | Clicks through the app on made-up profiles. Shows a window for about 35 seconds, so run it once, not in a loop |
 | `make screenshots` | Rebuilds `docs/images`, with made-up profiles |
 | `make install` | Builds, installs to `/Applications` and restarts the app |
 

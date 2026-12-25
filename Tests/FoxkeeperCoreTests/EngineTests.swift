@@ -240,3 +240,75 @@ extension EngineTests {
         #expect(s.profiles[0].settings.values["a"] == .int(7))
     }
 }
+
+extension EngineTests {
+    @Test func knowsWhetherTabsComeBack() throws {
+        func tabs(prefs: String, master: String = "") throws -> Bool {
+            try? FileManager.default.removeItem(at: p.userJS)
+            try h.write(prefs, p.prefsJS)
+            try h.write(master, h.paths.master)
+            try engine.apply(one())
+            return try one().reopensTabs
+        }
+        let on = "user_pref(\"browser.startup.page\", 3);\n"
+        #expect(try !tabs(prefs: ""), "off by default")
+        #expect(try tabs(prefs: on))
+        #expect(try tabs(prefs: "", master: on), "applied, so it counts at the next start")
+        #expect(try !tabs(prefs: on, master: on.replacingOccurrences(of: "3", with: "1")), "about to be turned off")
+        #expect(try !tabs(prefs: on + "user_pref(\"browser.privatebrowsing.autostart\", true);\n"))
+        let clears = on + "user_pref(\"privacy.sanitize.sanitizeOnShutdown\", true);\n"
+        #expect(try !tabs(prefs: clears), "clearing history on quit takes the tabs along")
+        #expect(try tabs(prefs: clears + "user_pref(\"privacy.clearOnShutdown_v2.browsingHistoryAndDownloads\", false);\n"))
+    }
+
+    @Test func countsWaitingChangesTheWayTheWindowDoes() throws {
+        try engine.apply(one())
+        try h.start(p)
+        #expect(try one().waitingChanges == 0)
+        try engine.set(Catalog.item(for: "browser.contentblocking.category", type: nil).options[1].values, for: nil)
+        try engine.set(["sidebar.verticalTabs": .bool(true)], for: nil)
+        try engine.apply(one())
+        #expect(try one().waitingChanges == 2, "strict tracking protection is one change, not eleven")
+    }
+
+    @Test func whatEqualsTheDefaultIsNotWaiting() throws {
+        try h.write("user_pref(\"known\", true);\nuser_pref(\"num\", 0);\n", h.paths.master)
+        try engine.apply(one())
+        try h.start(p, defaults: Self.defaults)
+        try engine.set(["num": .int(4)], for: nil)
+        try engine.apply(one())
+        #expect(try one().status("known") == .inSync, "Firefox leaves it out of prefs.js, but it has the value")
+        #expect(try one().status("num") == .waitingForRestart)
+    }
+
+    @Test func workOnTwoProfilesAtOnceKeepsBothRecords() async throws {
+        let q = try h.makeProfile("bb.home", prefs: "user_pref(\"num\", 9);\n")
+        try h.register([(p, "Work"), (q, "Home")])
+        try h.write("user_pref(\"num\", 1);\n", h.paths.master)
+        let profiles = try engine.load().profiles
+        for _ in 0..<40 {
+            try? FileManager.default.removeItem(at: h.paths.state)
+            for p in profiles { try? FileManager.default.removeItem(at: p.profile.userJS) }
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for p in profiles { group.addTask { [engine] in try engine.apply(p) } }
+                try await group.waitForAll()
+            }
+            let kept = try AppState.load(h.paths.state).profiles
+            #expect(kept[p.id]?.earlier["num"] != nil && kept[q.id]?.earlier["num"] != nil)
+        }
+    }
+
+    @Test func neverRestartsSomethingThatIsNotFirefox() async throws {
+        let holder = Process(), out = Pipe(), hold = Pipe()
+        holder.executableURL = URL(filePath: "/usr/bin/perl")
+        holder.arguments = ["-e", "use Fcntl; open(F,'>',$ARGV[0]); my $l=pack('q q l s s',0,0,0,F_WRLCK,0); fcntl(F,F_SETLK,$l) or die; $|=1; print 'x'; <STDIN>;", p.lockFile.path]
+        holder.standardOutput = out
+        holder.standardInput = hold
+        try holder.run()
+        #expect(try out.fileHandleForReading.read(upToCount: 1) == Data("x".utf8))
+        await #expect(throws: RestartError.notFirefox) { try await engine.restart(p) }
+        #expect(holder.isRunning)
+        try hold.fileHandleForWriting.close()
+        holder.waitUntilExit()
+    }
+}

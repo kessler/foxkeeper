@@ -68,6 +68,7 @@ import FoxkeeperCore
     private static func check(_ ok: Bool, _ what: String) {
         print(ok ? "ok   " : "FAIL ", what)
         guard !ok else { return }
+        print("      visible:", Set(all().flatMap(\.texts)).sorted().prefix(60).map { String($0.prefix(60)) }, NSApp.windows.map { "\($0.title) \($0.isVisible) \($0.occlusionState.rawValue)" })
         print("UI TEST FAILED")
         fflush(stdout)
         exit(1)
@@ -139,7 +140,7 @@ import FoxkeeperCore
         let work = paths.overrides.appending(path: "Work.js"), home = paths.overrides.appending(path: "Home.js")
         func later(_ what: String, _ done: () -> Bool) async { await wait(until: done); check(done(), what) }
 
-        check(find("Firefox still has telemetry on") != nil, "the window says that telemetry is on")
+        await later("the window says that telemetry is on") { find("Firefox still has telemetry on") != nil }
 
         // Import.
         await press("Import from a Profile…")
@@ -207,6 +208,36 @@ import FoxkeeperCore
         await later("until you click Apply") { read(profile("Lab").userJS).contains("typed.in.editor") }
         check(read(profile("Lab").customKeys).contains("toggleSidebarKb"), "which brings the shortcuts too")
         await later("then there is nothing left to apply") { find("Not applied yet") == nil }
+
+        // Lab is open, held by a stand-in for Firefox. It isn't Firefox, so the app must never quit it.
+        try? read(profile("Lab").userJS).write(to: profile("Lab").prefsJS, atomically: true, encoding: .utf8)
+        let open = Process(), hold = Pipe()
+        open.executableURL = URL(filePath: "/usr/bin/perl")
+        open.arguments = ["-e", "use Fcntl; open(F,'>',$ARGV[0]); my $l=pack('q q l s s',0,0,0,F_WRLCK,0); fcntl(F,F_SETLK,$l) or die; <STDIN>;", profile("Lab").lockFile.path]
+        open.standardInput = hold
+        do { try open.run() } catch { check(false, "open a profile: \(error)") }
+        await later("an open profile shows as open") { model.profiles.contains { $0.profile.name == "Lab" && $0.isRunning } }
+        check(find("Lab needs a restart") == nil, "nothing to restart for yet")
+        await press("All settings")
+        await press("Vertical tabs, everyone", role: nil)
+        await later("a change offers to restart the open profile") { find("Lab needs a restart to finish 1 change", role: nil) != nil }
+        check(find("Home needs a restart") == nil && find("Work needs a restart") == nil, "but not the closed ones")
+        await press("Restart Now…")
+        await later("it warns when the tabs won't come back") { find("Lab's tabs won't come back") != nil && find("Restart and Lose Tabs", role: "AXButton") != nil }
+        await press("Cancel")
+        await later("Cancel closes the question") { find("Lab's tabs won't come back") == nil }
+        await press("Later")
+        await later("Later puts it away") { find("Lab needs a restart") == nil }
+        await press("Open previous windows and tabs, everyone", role: nil)
+        await later("another change asks again") { find("Lab needs a restart to finish 2 changes") != nil }
+        await press("Restart Now…")
+        await later("the question is milder when tabs reopen") { find("Restart Lab?") != nil && find("Restart and Lose Tabs") == nil }
+        await press("Restart", role: "AXButton")
+        await later("a program that isn't Firefox is left alone") { find("Another program is using this profile") != nil }
+        check(open.isRunning, "and keeps running")
+        await press("OK")
+        try? hold.fileHandleForWriting.close()
+        await later("closing the profile finishes the change without a restart") { find("Lab needs a restart") == nil }
 
         main?.miniaturize(nil)
         await wait { main?.isMiniaturized == true }

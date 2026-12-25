@@ -58,9 +58,13 @@ public struct Engine: Sendable {
     public let defaults: FirefoxDefaults
     public init(paths: Paths = Paths(), defaults: FirefoxDefaults = .init()) { self.paths = paths; self.defaults = defaults }
 
+    /// `state.json` is read, changed and saved in one go, while the window, a refresh and a restart run on different threads.
+    private static let turn = NSRecursiveLock()
+
     // MARK: Reading
 
     public func load() throws -> Snapshot {
+        Self.turn.lock(); defer { Self.turn.unlock() }
         let firefox = try FirefoxInstallation.read(firefoxFolder: paths.firefox)
         var state = try AppState.load(paths.state)
         try matchOverrideFiles(firefox.profiles, &state)
@@ -173,6 +177,7 @@ public struct Engine: Sendable {
     /// Writes user.js, and puts back settings that were dropped if the profile is closed. Safe while Firefox
     /// runs: it reads user.js only at startup, and prefs.js is never touched while the profile is open.
     public func apply(_ p: ProfileSnapshot) throws {
+        Self.turn.lock(); defer { Self.turn.unlock() }
         guard !p.settings.hasErrors else { throw ApplyError.settingsHaveErrors }
         let profile = p.profile
         let applied: [String: PrefValue]
@@ -212,6 +217,7 @@ public struct Engine: Sendable {
     /// Does what had to wait until the profile was closed. Returns false if it is still open.
     @discardableResult
     public func finishWaitingChanges(_ profile: FirefoxProfile) throws -> Bool {
+        Self.turn.lock(); defer { Self.turn.unlock() }
         var state = try AppState.load(paths.state)
         guard var s = state.profiles[profile.id], !s.cleanup.isEmpty || s.shortcutsPending else { return true }
         do {
@@ -260,6 +266,7 @@ public struct Engine: Sendable {
     /// shortcuts that were set in Firefox. Returns false if it has to wait.
     @discardableResult
     public func applyShortcuts(_ p: ProfileSnapshot, replacingOwn: Bool = false) throws -> Bool {
+        Self.turn.lock(); defer { Self.turn.unlock() }
         switch p.shortcuts {
         case .notManaged, .inSync: return true
         case .different where !replacingOwn: return true

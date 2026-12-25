@@ -14,6 +14,11 @@ import Observation
     private(set) var snapshot: Snapshot?
     /// Why the last apply failed, by profile id.
     private(set) var applyErrors: [String: String] = [:]
+    /// The profile we're asking about before restarting it.
+    var askToRestart: ProfileSnapshot?
+    private(set) var restarting: Set<String> = []
+    /// "Later", by profile id: how many changes were waiting then. More changes ask again.
+    private var postponed: [String: Int] = [:]
     /// Something the user asked for that didn't work.
     var alert: String?
 
@@ -122,6 +127,25 @@ import Observation
         }
     }
 
+    // MARK: Restarting
+
+    /// Open profiles that only a restart brings up to date.
+    var needRestart: [ProfileSnapshot] { profiles.filter { $0.isRunning && $0.waitingChanges > 0 && !needsApply($0) } }
+    func isPostponed(_ p: ProfileSnapshot) -> Bool { p.waitingChanges <= postponed[p.id] ?? 0 }
+    func postpone(_ p: ProfileSnapshot) { postponed[p.id] = p.waitingChanges }
+
+    func restart(_ p: ProfileSnapshot) {
+        guard restarting.insert(p.id).inserted else { return }
+        let engine = engine
+        Task {
+            do { try await Task.detached { try await engine.restart(p.profile) }.value } catch { alert = "\(error)" }
+            restarting.remove(p.id)
+            postponed[p.id] = nil
+            // Firefox reads the settings a moment after it takes the profile.
+            refreshSoon()
+        }
+    }
+
     // MARK: Actions
 
     func needsApply(_ p: ProfileSnapshot) -> Bool { p.userJS == .missing || p.count { $0 == .notApplied } > 0 || p.shortcuts == .notApplied }
@@ -160,7 +184,8 @@ import Observation
         let rows = snapshot?.rows().filter(\.isManaged) ?? []
         if p.settings.hasErrors { return "Its settings have mistakes" }
         if needsApply(p) { return "Not applied yet" }
-        if p.isRunning && (p.cleanupCount > 0 || p.shortcuts == .waiting) { return "Close it to finish a change" }
+        if restarting.contains(p.id) { return "Restarting…" }
+        if p.isRunning && (p.cleanupCount > 0 || p.shortcuts == .waiting) { return "Restart it to finish a change" }
         let changed = rows.count { r in r.profiles.contains { $0.id == p.id && $0.changedTo != nil } }
         if changed > 0 { return "\(changed) changed inside Firefox" }
         if p.isWaiting { return p.isRunning ? "Restart it to use these" : "Open it to start using these" }
