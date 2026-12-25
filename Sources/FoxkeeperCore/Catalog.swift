@@ -37,7 +37,7 @@ public enum Catalog {
         public func title(_ labels: FirefoxLabels) -> String { labelID.flatMap { labels.texts[$0]?.label } ?? fallback }
     }
 
-    public struct Name: Equatable, Sendable {
+    public struct Name: Hashable, Sendable {
         /// Firefox's id for the text. nil: Firefox has no text for it, so `fallback` is ours.
         var id: String?
         var fallback: String
@@ -48,6 +48,14 @@ public enum Catalog {
         public var name: Name
         /// nil: leave it to Firefox.
         public var values: [String: PrefValue?]
+        /// Only if we use a clearer name than Firefox does.
+        public var inFirefox: InFirefox?
+    }
+
+    /// Where to find an option we renamed: Firefox's name for it, and the box next to it that makes the difference.
+    public struct InFirefox: Equatable, Sendable {
+        var name: Name, box: Name, isTicked: Bool
+        public func text(_ l: FirefoxLabels) -> String { "\(name.text(l)), with “\(box.text(l))” \(isTicked ? "ticked" : "not ticked")" }
     }
 
     public enum Kind: Equatable, Sendable {
@@ -83,6 +91,17 @@ public enum Catalog {
     }
 
     // MARK: Items
+
+    /// Firefox calls two different levels "Custom", which says nothing about either.
+    private static var encryptedDNS: Item {
+        var i = choice(.privacy, "dns-over-https-group2", "DNS over HTTPS", "network.trr.mode",
+                       [("preferences-doh-radio-default", "Default", .int(0)), (nil, "Encrypted when possible", .int(2)), (nil, "Always encrypted", .int(3)), ("preferences-doh-radio-off", "Off", .int(5))])
+        for (n, warns) in [(1, false), (2, true)] {
+            i.options[n].inFirefox = InFirefox(name: Name(id: "preferences-doh-radio-custom", fallback: "Custom"),
+                                               box: Name(id: "preferences-doh-fallback-label", fallback: "Always warn me if secure DNS isn’t available"), isTicked: warns)
+        }
+        return i
+    }
 
     private static func toggle(_ page: Page, _ id: String?, _ name: String, _ pref: String, on: PrefValue = .bool(true), off: PrefValue = .bool(false), detailID: String? = nil, _ detail: String? = nil) -> Item {
         many(page, id, name, on: [pref: on], off: [pref: off], prefs: [pref], detailID: detailID, detail)
@@ -146,8 +165,7 @@ public enum Catalog {
              prefs: ["browser.safebrowsing.downloads.remote.block_potentially_unwanted", "browser.safebrowsing.downloads.remote.block_uncommon", "urlclassifier.malwareTable"], "Checks downloaded programs before you open them."),
         toggle(.privacy, "httpsonly-radio-enabled", "Enable HTTPS-Only Mode in all windows", "dom.security.https_only_mode", "Asks before opening a site that has no secure connection."),
         toggle(.privacy, "global-privacy-control-description", "Tell websites not to sell or share my data", "privacy.globalprivacycontrol.enabled"),
-        choice(.privacy, "dns-over-https-group2", "DNS over HTTPS", "network.trr.mode",
-               [("preferences-doh-radio-default", "Default", .int(0)), (nil, "Custom, with fallback", .int(2)), ("preferences-doh-radio-custom", "Custom", .int(3)), ("preferences-doh-radio-off", "Off", .int(5))]),
+        encryptedDNS,
         value(.privacy, nil, "DNS over HTTPS provider", "network.trr.uri", "The address of the service that looks up sites for you."),
         toggle(.privacy, "privacy-panel-breach-alerts", "Show breach messages", "browser.urlbar.trustPanel.breachAlerts"),
         toggle(.privacy, "certs-thirdparty-toggle", "Allow Firefox to automatically trust third-party root certificates you install", "security.enterprise_roots.enabled"),

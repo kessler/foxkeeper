@@ -72,6 +72,10 @@ struct DetailsPanel: View {
                 Rectangle().fill(Theme.line).frame(height: 1).padding(.vertical, 22)
                 Text("Find it in Firefox").font(.system(size: 14, weight: .semibold))
                 if row.item.page != .config { caption("Settings page"); Text(row.item.page.title(model.labels)).font(.system(size: 13)).padding(.top, 1) }
+                ForEach(row.item.options.filter { $0.inFirefox != nil }, id: \.name) { o in
+                    caption("“\(o.name.text(model.labels))” is called")
+                    Text(o.inFirefox!.text(model.labels)).font(.system(size: 13)).padding(.top, 1).fixedSize(horizontal: false, vertical: true)
+                }
                 caption(row.item.prefs.count == 1 ? "Name in about:config" : "Names in about:config")
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 3) { ForEach(row.item.prefs, id: \.self) { Text(breakable($0)).fixedSize(horizontal: false, vertical: true) } }.font(.system(size: 11, design: .monospaced)).textSelection(.enabled)

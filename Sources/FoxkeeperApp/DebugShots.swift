@@ -34,6 +34,7 @@ import SwiftUI
         await shot("details", .all, model, folder, selected: "browser.safebrowsing.malware.enabled")
         await shot("details-changed", .page(.tabs), model, folder, selected: "browser.ctrlTab.sortByRecentlyUsed")
         await shot("details-text", .page(.languages), model, folder, selected: "browser.translations.neverTranslateLanguages")
+        await shot("details-renamed", .page(.privacy), model, folder, selected: "network.trr.mode")
         await shot("profile", .profile(model.profiles[1].id), model, folder)
         await shot("telemetry", .telemetry, model, folder)
         await shot("shortcuts", .shortcuts, model, folder)

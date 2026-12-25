@@ -30,9 +30,17 @@ private let firefox = URL(filePath: "/Applications/Firefox.app")
     /// Fails when a Firefox update renames a label, so the catalog can be brought up to date.
     @Test(.enabled(if: FileManager.default.fileExists(atPath: firefox.path))) func everyLabelExistsInTheInstalledFirefox() throws {
         let l = try FirefoxLabels.read(app: firefox)
-        let ids = Catalog.items.flatMap { [$0.name.id, $0.detailID] + $0.options.map(\.name.id) }.compactMap { $0 } + Catalog.Page.allCases.compactMap(\.labelID)
+        let ids = Catalog.items.flatMap { [$0.name.id, $0.detailID] + $0.options.flatMap { [$0.name.id, $0.inFirefox?.name.id, $0.inFirefox?.box.id] } }.compactMap { $0 } + Catalog.Page.allCases.compactMap(\.labelID)
         for id in Set(ids) { #expect(l.texts[id] != nil, "\(id)") }
         for i in Catalog.items { if let id = i.name.id { #expect(l.texts[id]?.label == i.name.fallback, "\(id)") } }
+    }
+
+    @Test func renamedOptionsSayWhatFirefoxCallsThem() {
+        let dns = Catalog.item(for: "network.trr.mode", type: nil), l = FirefoxLabels()
+        let strict = dns.options[dns.option { _ in .int(3) }!]
+        #expect(strict.name.text(l) == "Always encrypted")
+        #expect(strict.inFirefox?.text(l) == "Custom, with “Always warn me if secure DNS isn’t available” ticked")
+        #expect(dns.options[dns.option { _ in .int(2) }!].inFirefox?.text(l).hasSuffix("not ticked") == true)
     }
 
     @Test(.enabled(if: FileManager.default.fileExists(atPath: firefox.path))) func assumedDefaultsMatchFirefoxsFiles() throws {

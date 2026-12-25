@@ -99,5 +99,6 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 - Never test on real profiles. `scripts/demo-home.sh` creates made-up ones, and `FOXKEEPER_HOME` points the app at them.
 - **New setting name:** add an item to `Catalog.items`, with Firefox's label id if it has one. `CatalogTests` checks ids, wording and
   defaults against the installed Firefox, so it can also fail after a Firefox update.
+- **Clearer name than Firefox's:** set the option's `inFirefox`, so the details panel says what Firefox calls it. DNS over HTTPS does.
 - **New step in the click-through:** `Sources/FoxkeeperApp/DebugUITest.swift`. Controls are found by accessibility label.
 - Signing must use a real certificate: macOS ties the folder permission to it.

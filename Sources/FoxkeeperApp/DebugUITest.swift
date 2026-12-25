@@ -169,6 +169,8 @@ import FoxkeeperCore
         await press("Same as everyone")
         await later("“Same as everyone” removes its own value, and only that") { !read(work).contains("verticalTabs") && read(work).contains("typed.elsewhere") }
 
+        await press("DNS over HTTPS")
+        await later("a renamed option says what Firefox calls it") { find("“Always encrypted” is called") != nil && find("Custom, with “Always warn me if secure DNS isn’t available” ticked") != nil }
         await press("Window density")
         await choosePopUp("Window density, Work", "Automatic (default)")
         await later("a menu can leave a setting to Firefox in one profile") { read(work).contains("firefox_default(\"browser.uidensity\");") }
