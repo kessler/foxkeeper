@@ -75,6 +75,11 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 - Quit Firefox with `NSRunningApplication.terminate()`. `SIGTERM` kills it without saving.
 - The test interface (Marionette) changes some defaults itself, so a few statuses differ from a real profile.
 
+## macOS facts that are easy to get wrong
+
+- If macOS has saved window state for the app, it opens no window by itself. Ours opts out of restoring, so `Main` also sets
+  `ApplePersistenceIgnoreState`. Without it the app can start with no window at all.
+
 ## Working on it
 
 | Command | What it does |

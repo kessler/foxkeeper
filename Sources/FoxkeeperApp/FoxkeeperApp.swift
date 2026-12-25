@@ -28,6 +28,9 @@ extension Paths {
             SingleInstance.askOtherToShowItsWindow(.app)
             return
         }
+        // With saved window state, macOS expects the window to come from there and doesn't open a new one. Ours opts out of
+        // restoring, so there would be none at all.
+        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         FoxkeeperApp.main()
     }
 }
