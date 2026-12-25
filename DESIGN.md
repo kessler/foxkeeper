@@ -78,6 +78,8 @@ So the app:
 
 - Sets telemetry prefs off in every generated `user.js`, after the override, so an override can't undo it.
 - Reads Firefox's shared copy and warns clearly if any telemetry switch there is on.
+- Doesn't warn about Studies. ✅ Firefox only runs them if technical data (`datareporting.healthreport.uploadEnabled`) is on as well, and grays out the box because `app.normandy.enabled` is off, so nobody could follow the warning.
+- Also turns off `nimbus.rollouts.enabled`, "Allow Firefox to improve features, performance, and stability between updates". ✅ It's on by default and, despite the note on that page, not shared between profiles. The price: fixes Mozilla sends that way arrive with the next Firefox update instead.
 - Never edits Firefox's database. The user turns the switch off in any one profile's settings. ✅ Firefox then turns it off in every profile of the group, including running ones, and it stays off after a restart.
 
 The other shared prefs are shown as "managed by Firefox" and left alone.

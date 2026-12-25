@@ -76,6 +76,8 @@ public enum PrefStatus: Equatable, Hashable, Sendable {
                           defaults: FirefoxDefaults, shared: [String: PrefValue]) -> PrefStatus {
         if let off = KnownPrefs.sharedTelemetry[name], let s = shared[name], s != off { return .telemetryOn }
         guard desired == applied else { return .notApplied }
+        // Firefox puts its shared copy back at every start, but this one has no effect of its own.
+        if name == KnownPrefs.studies, shared[name] != nil { return .inSync }
         guard let want = desired, current != want else { return .inSync }
         // prefs.js leaves out what equals the default, so a missing setting may already have the value we want.
         if current == nil, defaults.values[name] == want { return .inSync }

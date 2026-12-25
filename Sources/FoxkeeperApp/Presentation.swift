@@ -16,7 +16,6 @@ extension FirefoxLabels {
         switch name {
         case "datareporting.healthreport.uploadEnabled": id = "data-collection-health-report"
         case "datareporting.usage.uploadEnabled": id = "data-collection-usage-ping"
-        case "app.shield.optoutstudies.enabled": id = "data-collection-run-studies"
         default: id = "data-collection-backlogged-crash-reports"
         }
         return texts[id]?.label ?? KnownPrefs.title(ofSharedTelemetry: name)

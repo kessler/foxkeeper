@@ -71,7 +71,7 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 - `profiles.ini` lists one profile per group. The rest are in `Profile Groups/<StoreID>.sqlite`. Pick the store by `StoreID`; stale
   ones stay behind. A profile's identity is its folder, because names change.
 - Firefox sets about 25 shared settings (`SharedPrefs` in that store) again **after** reading `user.js`, main telemetry switches
-  included. We can only warn about those.
+  included. We can only warn about those. Not about Studies: it's ignored without the technical data switch, and its box is grayed out.
 - A value equal to Firefox's default is usually missing from `prefs.js`. Defaults come from files in `Firefox.app`, and from
   `Catalog.compiledDefaults` for those compiled into Firefox. Otherwise the status is `unknown`, or `waitingForRestart` after any
   newer apply.

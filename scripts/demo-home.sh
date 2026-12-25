@@ -8,7 +8,7 @@ mkdir -p "$F/Profiles/aa.home" "$F/Profiles/bb.work" "$F/Profiles/cc.lab" "$F/Pr
 sqlite3 "$F/Profile Groups/demo.sqlite" "CREATE TABLE Profiles(id INTEGER PRIMARY KEY,path TEXT,name TEXT,avatar TEXT,themeId TEXT,themeFg TEXT,themeBg TEXT);
 CREATE TABLE SharedPrefs(id INTEGER PRIMARY KEY,name TEXT,value BLOB,isBoolean INTEGER);
 INSERT INTO Profiles(path,name,avatar,themeBg) VALUES('Profiles/aa.home','Home','star','#7b5cff'),('Profiles/bb.work','Work','briefcase','#e8590c'),('Profiles/cc.lab','Lab','flask','#2b8a3e');
-INSERT INTO SharedPrefs(name,value,isBoolean) VALUES('datareporting.healthreport.uploadEnabled',0,1),('app.shield.optoutstudies.enabled',1,1);"
+INSERT INTO SharedPrefs(name,value,isBoolean) VALUES('datareporting.healthreport.uploadEnabled',0,1),('app.shield.optoutstudies.enabled',1,1),('datareporting.usage.uploadEnabled',1,1);"
 printf '[Profile0]\nName=x\nIsRelative=1\nPath=Profiles/bb.work\nStoreID=demo\n' > "$F/profiles.ini"
 cat > "$F/Profiles/aa.home/prefs.js" <<'PREFS'
 user_pref("browser.region.update.updated", 1766450000);

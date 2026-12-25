@@ -7,13 +7,19 @@ public enum KnownPrefs {
     public static let sharedTelemetry: [String: PrefValue] = [
         "datareporting.healthreport.uploadEnabled": .bool(false),
         "datareporting.usage.uploadEnabled": .bool(false),
-        "app.shield.optoutstudies.enabled": .bool(false),
         "browser.crashReports.unsubmittedCheck.autoSubmit2": .bool(false),
     ]
 
+    /// Firefox shares this one too, but ignores it without `datareporting.healthreport.uploadEnabled`, and grays out its box
+    /// because we turn off Normandy. Warning about it would send people to a box they can't click.
+    static let studies = "app.shield.optoutstudies.enabled"
+
     /// Always written last to every profile's user.js, so no settings file can turn telemetry back on.
     public static let telemetryOff: [String: PrefValue] = sharedTelemetry.merging([
+        studies: .bool(false),
         "app.normandy.enabled": .bool(false),
+        // "Allow Firefox to improve features… between updates": Mozilla changing settings remotely. On by default, not shared.
+        "nimbus.rollouts.enabled": .bool(false),
         "browser.crashReports.unsubmittedCheck.enabled": .bool(false),
         "browser.newtabpage.activity-stream.feeds.telemetry": .bool(false),
         "browser.newtabpage.activity-stream.telemetry": .bool(false),
@@ -38,7 +44,6 @@ public enum KnownPrefs {
         switch name {
         case "datareporting.healthreport.uploadEnabled": return "Technical and interaction data"
         case "datareporting.usage.uploadEnabled": return "Daily usage ping"
-        case "app.shield.optoutstudies.enabled": return "Studies"
         case "browser.crashReports.unsubmittedCheck.autoSubmit2": return "Automatic crash reports"
         default: return name
         }

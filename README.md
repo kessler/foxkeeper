@@ -59,10 +59,11 @@ the settings by itself.
 </tr>
 </table>
 
-**Telemetry stays off.** In every profile, always. Firefox shares a few of these switches between profiles and doesn't let
+**Telemetry stays off.** In every profile, always, and so do studies and the changes Mozilla makes to your settings remotely.
+Firefox shares a few of these switches between profiles and doesn't let
 anyone else set them, so Foxkeeper checks them and shows you exactly where to turn them off.
 
-<p align="center"><img src="docs/images/telemetry.png" width="760" alt="The telemetry page, explaining where to turn off feature studies in Firefox"></p>
+<p align="center"><img src="docs/images/telemetry.png" width="760" alt="The telemetry page, explaining where to turn off the daily usage ping in Firefox"></p>
 
 ## Your settings are plain files
 

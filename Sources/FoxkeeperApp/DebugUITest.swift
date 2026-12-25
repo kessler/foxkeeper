@@ -195,7 +195,8 @@ import FoxkeeperCore
         await later("and can be shared with everyone") { read(paths.master).contains("sortByRecentlyUsed\", false") }
 
         await press("Telemetry")
-        check(find("Turn off “Allow Firefox to run feature studies”") != nil && all().contains { $0.texts.contains { $0.contains("Permissions and data") } }, "the telemetry page gives the right directions")
+        check(find("Turn off “Allow Firefox to run feature studies”") == nil, "the telemetry page doesn't send you to a box that can't be clicked")
+        check(find("Turn off “Send daily usage ping to Mozilla”") != nil && all().contains { $0.texts.contains { $0.contains("Permissions and data") } }, "the telemetry page gives the right directions")
         await press("Keyboard shortcuts")
         check(find("Show or hide the sidebar") != nil && find("⌃S") != nil, "the shortcuts page lists them")
         await press("Lab")

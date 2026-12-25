@@ -271,6 +271,15 @@ extension EngineTests {
         #expect(try one().waitingChanges == 2, "strict tracking protection is one change, not eleven")
     }
 
+    @Test func studiesAreOffOnceTechnicalDataIs() {
+        func status(_ name: String, _ shared: [String: PrefValue]) -> PrefStatus {
+            .of(name, desired: .bool(false), applied: .bool(false), current: shared[name], startedSinceApply: true, defaults: .init(), shared: shared)
+        }
+        let studies = "app.shield.optoutstudies.enabled", data = "datareporting.healthreport.uploadEnabled"
+        #expect(status(studies, [studies: .bool(true), data: .bool(false)]) == .inSync, "Firefox ignores it, and its box can't be clicked")
+        #expect(status(data, [studies: .bool(true), data: .bool(true)]) == .telemetryOn, "the switch that stops studies too")
+    }
+
     @Test func whatEqualsTheDefaultIsNotWaiting() throws {
         try h.write("user_pref(\"known\", true);\nuser_pref(\"num\", 0);\n", h.paths.master)
         try engine.apply(one())
