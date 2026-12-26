@@ -18,7 +18,7 @@ import AppKit
     /// Asks once. The panel opens inside the folder, so clicking the button picks exactly that folder.
     static func request(_ folder: URL) -> Bool {
         let panel = NSOpenPanel()
-        panel.message = "To manage your Firefox settings, click Grant Access. Foxkeeper reads and writes only settings and shortcuts."
+        panel.message = "To manage your Firefox settings, click Grant Access. Foxkeeper reads and writes only settings, shortcuts and custom styling."
         panel.prompt = "Grant Access"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

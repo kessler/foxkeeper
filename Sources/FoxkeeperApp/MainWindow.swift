@@ -47,8 +47,8 @@ struct AccessView: View {
             Label("Foxkeeper needs access to Firefox's folder", systemImage: "folder.badge.questionmark")
         } description: {
             Text("""
-            macOS protects this folder because it also holds your cookies and logins. Foxkeeper only reads and writes settings \
-            and shortcuts there. You need to allow it once.
+            macOS protects this folder because it also holds your cookies and logins. Foxkeeper only reads and writes settings, \
+            shortcuts and custom styling there. You need to allow it once.
             """)
             if canRead { Text("It can read the folder, but not write to it.") }
         } actions: {
@@ -58,7 +58,7 @@ struct AccessView: View {
     }
 }
 
-enum Place: Hashable { case all, different, changed, page(Catalog.Page), shortcuts, telemetry, profile(String) }
+enum Place: Hashable { case all, different, changed, page(Catalog.Page), shortcuts, styling, telemetry, profile(String) }
 
 struct HomeView: View {
     /// Trying the app on made-up data must not change how the real one looks.
@@ -78,7 +78,7 @@ struct HomeView: View {
         let managed = all.filter(\.isManaged)
         let sections = self.sections(all, managed)
         let shown = sections.flatMap(\.rows)
-        let showsSettings = isSearching || (place != .shortcuts && place != .telemetry)
+        let showsSettings = isSearching || ![.shortcuts, .styling, .telemetry].contains(place)
         let current = all.first { $0.id == selected } ?? shown.first
         HStack(spacing: 0) {
             Sidebar(snapshot: snapshot, managed: managed, place: $place).onChange(of: place) { search = "" }
@@ -89,7 +89,7 @@ struct HomeView: View {
                         Notices(snapshot: snapshot).padding(.horizontal, 14)
                         if !isSearching, case .profile(let id) = place, let p = snapshot.profiles.first(where: { $0.id == id }) { ProfileHeader(p: p).padding(.horizontal, 14).padding(.bottom, 6) }
                         if !showsSettings {
-                            if place == .shortcuts { ShortcutsPage(snapshot: snapshot).padding(14) } else { TelemetryPage(snapshot: snapshot).padding(14) }
+                            if place == .shortcuts { ShortcutsPage(snapshot: snapshot).padding(14) } else if place == .styling { StylingPage(snapshot: snapshot).padding(14) } else { TelemetryPage(snapshot: snapshot).padding(14) }
                         } else if shown.isEmpty { empty(hasSettings: !managed.isEmpty) } else {
                             ForEach(sections) { s in
                                 if let t = s.title { Text(t).font(.system(size: 17, weight: .bold)).padding(.leading, 14).padding(.top, 18).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
@@ -128,7 +128,7 @@ struct HomeView: View {
         case .changed: return byPage(managed.filter(\.isChangedInFirefox))
         case .page(let p): return [Section(id: p.rawValue, title: nil, rows: managed.filter { $0.item.page == p })]
         case .profile(let id): return byPage(managed.filter { r in r.profiles.contains { $0.id == id && ($0.isOwn || $0.changedTo != nil) } })
-        case .shortcuts, .telemetry: return []
+        case .shortcuts, .styling, .telemetry: return []
         }
     }
 
@@ -140,6 +140,7 @@ struct HomeView: View {
         case .changed: return "Changed inside Firefox"
         case .page(let p): return p.title(model.labels)
         case .shortcuts: return "Keyboard shortcuts"
+        case .styling: return "Custom styling"
         case .telemetry: return "Telemetry"
         case .profile(let id): return model.name(id) ?? "Profile"
         }
@@ -214,6 +215,7 @@ struct Sidebar: View {
             }
             Spacer().frame(height: 14)
             row(.shortcuts, "Keyboard shortcuts", "keyboard", snapshot.masterShortcuts?.keys.count ?? 0)
+            row(.styling, "Custom styling", "paintbrush", snapshot.sharedStyling.files.count)
             row(.telemetry, "Telemetry", "lock", nil)
             Spacer(minLength: 12)
             let on = Set(snapshot.profiles.flatMap(\.telemetryStillOn)).sorted()

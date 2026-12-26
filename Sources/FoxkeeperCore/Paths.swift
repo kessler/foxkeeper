@@ -8,6 +8,7 @@ public struct Paths: Sendable {
     public var config: URL { home.appending(path: ".config/foxkeeper") }
     public var master: URL { config.appending(path: "master.js") }
     public var masterShortcuts: URL { config.appending(path: "customKeys.json") }
+    public var sharedStyling: URL { config.appending(path: "chrome") }
     public var overrides: URL { config.appending(path: "profiles") }
 
     public var support: URL { home.appending(path: "Library/Application Support/Foxkeeper") }

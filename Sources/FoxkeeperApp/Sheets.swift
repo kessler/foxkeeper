@@ -61,6 +61,7 @@ struct ImportSheet: View {
     @State private var candidates: [Importer.Candidate] = []
     @State private var showState = false
     @State private var withShortcuts = true
+    @State private var withStyling = true
 
     private var profile: ProfileSnapshot? { snapshot.profiles.first { $0.id == source } }
 
@@ -103,6 +104,7 @@ struct ImportSheet: View {
                 if let keys = profile.ownShortcuts, !keys.keys.isEmpty {
                     Toggle("Use its \(keys.keys.count) custom keyboard shortcuts in every profile", isOn: $withShortcuts)
                 }
+                if !profile.stylingFiles.isEmpty { Toggle("Use its custom styling (its chrome folder) in every profile", isOn: $withStyling) }
             } else { Spacer() }
             HStack {
                 if profile != nil {
@@ -115,6 +117,7 @@ struct ImportSheet: View {
                     model.perform {
                         try $0.importSettings(candidates, from: profile)
                         if withShortcuts { try $0.importShortcuts(from: profile.profile) }
+                        if withStyling { try $0.importStyling(from: profile.profile) }
                     }
                     dismiss()
                 }

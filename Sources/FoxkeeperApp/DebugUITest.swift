@@ -149,6 +149,7 @@ import FoxkeeperCore
         check(read(paths.master).contains("user_pref(\"network.trr.mode\", 3);") && !read(paths.master).contains("browser.region"), "import fills the file for everyone, without Firefox's leftovers")
         check(read(home).contains("safebrowsing.malware") && !read(paths.master).contains("safebrowsing"), "Safe Browsing stays with one profile")
         check(read(paths.masterShortcuts).contains("toggleSidebarKb"), "import takes the shortcuts")
+        check(read(paths.sharedStyling.appending(path: "userChrome.css")).contains("nav-bar"), "import takes the styling")
         await later("the window says the import isn't applied yet") { find("Not applied yet") != nil }
         check(!FileManager.default.fileExists(atPath: profile("Home").userJS.path), "and nothing changed in Firefox")
 
@@ -201,6 +202,16 @@ import FoxkeeperCore
         check(find("Turn off “Send daily usage ping to Mozilla”") != nil && all().contains { $0.texts.contains { $0.contains("Permissions and data") } }, "the telemetry page gives the right directions")
         await press("Keyboard shortcuts")
         check(find("Show or hide the sidebar") != nil && find("⌃S") != nil, "the shortcuts page lists them")
+        await press("Custom styling")
+        check(read(profile("Lab").chrome.appending(path: "userChrome.css")).contains("nav-bar"), "a profile without styling gets the shared one")
+        let its = profile("Work").chrome.appending(path: "userContent.css"), shared = profile("Work").chrome.appending(path: "userChrome.css")
+        check(!read(its).isEmpty && read(shared).isEmpty, "a profile with its own keeps it")
+        await choosePopUp("Styling for Work", "Same as everyone")
+        await later("until you choose the shared one") { read(its).isEmpty && !read(shared).isEmpty }
+        await choosePopUp("Styling for Work", "None")
+        await later("or none") { read(shared).isEmpty }
+        await choosePopUp("Styling for Work", "Its own")
+        await later("and its own comes back") { !read(its).isEmpty && read(shared).isEmpty }
         await press("Lab")
         check(find("Lab does everything the same as everyone.") != nil, "a profile's page says when nothing differs")
 

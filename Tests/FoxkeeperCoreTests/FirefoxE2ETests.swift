@@ -192,4 +192,34 @@ struct FirefoxE2ETests {
         try second.quit()
         try o.quit()
     }
+
+    @Test func stylingShowsUpAtTheNextStartAndGoesAway() throws {
+        let h = try TempHome()
+        let from = try h.makeProfile("e2e.from"), p = try h.makeProfile("e2e.styled", prefs: "user_pref(\"marionette.port\", 2954);\n")
+        try h.register([(from, "From"), (p, "Styled")])
+        // The colour comes from a second file, as many themes do it.
+        try h.write("@import url(\"parts/bar.css\");\n", from.chrome.appending(path: "userChrome.css"))
+        try h.write("#nav-bar { opacity: 0.5 !important; }\n", from.chrome.appending(path: "parts/bar.css"))
+        let engine = Engine(paths: h.paths, defaults: try FirefoxDefaults.read(app: URL(filePath: "/Applications/Firefox.app")))
+        func snapshot() throws -> ProfileSnapshot { try #require(try engine.load().profiles.first { $0.profile.name == "Styled" }) }
+        func bar(_ f: HeadlessFirefox) throws -> String? { try f.js("return window.getComputedStyle(window.document.getElementById('nav-bar')).opacity;") as? String }
+
+        var f = try HeadlessFirefox(p, home: h.paths.home, port: 2954)
+        try engine.importStyling(from: from)
+        try engine.apply(snapshot())
+        try engine.applyStyling(snapshot())
+        #expect(try snapshot().styling == .waiting)
+        #expect(try bar(f) == "1", "an open profile doesn't change")
+        try f.quit()
+
+        f = try HeadlessFirefox(p, home: h.paths.home, port: 2954)
+        #expect(try snapshot().styling == .inSync)
+        #expect(try bar(f) == "0.5")
+        try engine.useStyling(.none, in: p)
+        #expect(try snapshot().styling == .waiting)
+        try f.quit()
+        f = try HeadlessFirefox(p, home: h.paths.home, port: 2954)
+        #expect(try bar(f) == "1")
+        try f.quit()
+    }
 }

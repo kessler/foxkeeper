@@ -19,6 +19,7 @@ import SwiftUI
         model.perform { e in
             try e.importSettings(Importer.candidates(first, master: model.snapshot!.master), from: first)
             try e.importShortcuts(from: first.profile)
+            try e.importStyling(from: first.profile)
         }
         await pause(1.5)
         await shot("not-applied", .all, model, folder)
@@ -38,6 +39,7 @@ import SwiftUI
         await shot("profile", .profile(model.profiles[1].id), model, folder)
         await shot("telemetry", .telemetry, model, folder)
         await shot("shortcuts", .shortcuts, model, folder)
+        await shot("styling", .styling, model, folder)
         await shot("search", .all, model, folder, search: "tab")
         await shot("light", .all, model, folder, selected: "browser.contentblocking.category", light: true)
         await shot("details-light", .all, model, folder, selected: "browser.safebrowsing.malware.enabled", light: true)

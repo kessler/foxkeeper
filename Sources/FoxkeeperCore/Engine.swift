@@ -20,6 +20,12 @@ public struct ProfileSnapshot: Equatable, Sendable, Identifiable {
     public var shortcuts: Shortcuts.Status
     /// The profile's own custom shortcuts.
     public var ownShortcuts: Shortcuts?
+    public var styling: Styling.Status
+    public var stylingChoice: Styling.Choice?
+    /// The files in the profile now.
+    public var stylingFiles: Styling
+    /// It has styling of its own to go back to.
+    public var hasSavedStyling: Bool
     public var defaults: FirefoxDefaults
 
     public var applied: [String: PrefValue] { if case .ours(let v) = userJS { return v }; return [:] }
@@ -47,6 +53,7 @@ public struct ProfileSnapshot: Equatable, Sendable, Identifiable {
 public struct Snapshot: Equatable, Sendable {
     public var master: SettingsFile
     public var masterShortcuts: Shortcuts?
+    public var sharedStyling: Styling
     public var profiles: [ProfileSnapshot]
     /// Files in the profiles folder that belong to no profile, usually a typo in the name.
     public var strayFiles: [String]
@@ -70,36 +77,57 @@ public struct Engine: Sendable {
         try matchOverrideFiles(firefox.profiles, &state)
         let master = try file(paths.master, .master)
         let masterShortcuts = try Shortcuts.read(paths.masterShortcuts)
-        let profiles = try firefox.profiles.map { p in
-            try snapshot(p, state: state.profiles[p.id] ?? .init(), master: master, masterShortcuts: masterShortcuts, shared: firefox.shared[p.id] ?? [:])
+        let sharedStyling = try Styling.read(paths.sharedStyling)
+        let chrome = try firefox.profiles.map { try Styling.read($0.chrome) }
+        try recognizeStyling(sharedStyling, firefox.profiles, chrome, &state)
+        let profiles = try zip(firefox.profiles, chrome).map { p, chrome in
+            try snapshot(p, state: state.profiles[p.id] ?? .init(), master: master, masterShortcuts: masterShortcuts, sharedStyling: sharedStyling, chrome: chrome, shared: firefox.shared[p.id] ?? [:])
         }
         let known = Set(state.profiles.values.compactMap { $0.overrideFile?.lowercased() })
         let files = (try? FileManager.default.contentsOfDirectory(atPath: paths.overrides.path)) ?? []
-        return Snapshot(master: master, masterShortcuts: masterShortcuts, profiles: profiles,
+        return Snapshot(master: master, masterShortcuts: masterShortcuts, sharedStyling: sharedStyling, profiles: profiles,
                         strayFiles: files.filter { $0.hasSuffix(".js") && !known.contains($0.lowercased()) }.sorted())
     }
 
-    private func snapshot(_ p: FirefoxProfile, state: AppState.Profile, master: SettingsFile, masterShortcuts: Shortcuts?,
+    private func snapshot(_ p: FirefoxProfile, state: AppState.Profile, master: SettingsFile, masterShortcuts: Shortcuts?, sharedStyling: Styling, chrome: Styling,
                           shared: [String: PrefValue]) throws -> ProfileSnapshot {
         let url = paths.overrides.appending(path: state.overrideFile ?? "")
         let override = try file(url, .override)
         let keys = try Shortcuts.read(p.customKeys)
         let start = ProfileLock.lastStart(of: p), applied = modificationDate(p.userJS)
+        let pid = try ProfileLock.owner(of: p)
         return ProfileSnapshot(
             profile: p, overrideURL: url, override: override,
             settings: CompiledSettings(master: master, override: override, defaults: defaults, shared: shared),
             userJS: UserJS.read(try Files.readIfPresent(p.userJS)),
             current: PrefParser.parse(try Files.readIfPresent(p.prefsJS) ?? "").values,
-            shared: shared, runningPID: try ProfileLock.owner(of: p),
+            shared: shared, runningPID: pid,
             startedSinceApply: start.flatMap { s in applied.map { s > $0 } } ?? false,
             cleanupCount: state.cleanup.count, resetsDone: state.resets, cleanupNames: Set(state.cleanup.keys),
             shortcuts: Shortcuts.status(master: masterShortcuts, profile: keys, applied: state.shortcuts, pending: state.shortcutsPending),
             ownShortcuts: keys,
+            styling: Styling.status(master: sharedStyling, profile: chrome, applied: state.styling, choice: state.stylingChoice, written: state.stylingWritten, runningSince: pid == nil ? nil : start),
+            stylingChoice: state.stylingChoice, stylingFiles: chrome, hasSavedStyling: state.ownStyling != nil,
             defaults: defaults)
     }
 
     private func file(_ url: URL, _ role: SettingsFile.Role) throws -> SettingsFile {
         SettingsFile(text: try Files.readIfPresent(url) ?? "", role: role)
+    }
+
+    /// A profile that already has the same styling, copied there by hand, follows it from now on.
+    private func recognizeStyling(_ shared: Styling, _ profiles: [FirefoxProfile], _ chrome: [Styling], _ state: inout AppState) throws {
+        guard !shared.isEmpty else { return }
+        let before = state
+        for (p, files) in zip(profiles, chrome) where files == shared {
+            if [nil, .shared].contains(state.profiles[p.id]?.stylingChoice) { state.profiles[p.id, default: .init()].styling = shared }
+        }
+        if state != before { try state.save(paths.state) }
+    }
+
+    func oneAtATime<T>(_ body: () throws -> T) rethrows -> T {
+        Self.turn.lock(); defer { Self.turn.unlock() }
+        return try body()
     }
 
     // MARK: Editing the settings files

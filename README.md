@@ -46,6 +46,9 @@ keep it in this profile, or use it everywhere?
 
 **It shares keyboard shortcuts too.** Customize them in one profile, then give them to all of them.
 
+**It shares custom styling.** If you changed how Firefox looks with `userChrome.css`, every profile can look the same. A
+profile can also keep its own styling, or have none.
+
 **It restarts a profile for you.** Some changes need Firefox to restart. Foxkeeper offers to do it, one profile at a time, and
 warns you first if that profile won't bring its tabs back.
 
@@ -71,6 +74,7 @@ anyone else set them, so Foxkeeper checks them and shows you exactly where to tu
 ~/.config/foxkeeper/master.js            everyone
 ~/.config/foxkeeper/profiles/Work.js     only what's different in Work
 ~/.config/foxkeeper/customKeys.json      keyboard shortcuts
+~/.config/foxkeeper/chrome/              custom styling
 ```
 
 Edit them in the app or in your own editor, and put them in your dotfiles. They use Firefox's `user.js` syntax, plus one
@@ -88,9 +92,9 @@ is no extension, and nothing inside Firefox is patched.
 
 Foxkeeper is careful with them:
 
-- It only touches settings and keyboard shortcuts. It never opens your cookies, logins, history or bookmarks.
-- While Firefox has a profile open, it only writes the `user.js` it owns, which Firefox reads at the next start. Everything else waits until you quit.
-- It backs up `prefs.js` and your shortcuts before every change, in `~/Library/Application Support/Foxkeeper/Backups`.
+- It only touches settings, keyboard shortcuts and custom styling. It never opens your cookies, logins, history or bookmarks.
+- While Firefox has a profile open, it only writes the `user.js` it owns and the shared styling, which Firefox reads at the next start. Everything else waits until you quit.
+- It backs up `prefs.js`, your shortcuts and a profile's own styling before changing them, in `~/Library/Application Support/Foxkeeper/Backups`.
 - It never overwrites a `user.js` it didn't write.
 - When you stop managing a setting, the profile goes back to what it had before.
 - It makes no network connections.

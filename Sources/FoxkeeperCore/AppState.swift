@@ -22,6 +22,14 @@ public struct AppState: Codable, Equatable, Sendable {
         public var shortcuts: Shortcuts?
         /// Shortcuts are waiting for the profile to close.
         public var shortcutsPending = false
+        // Anything added later must be optional, or files written by an older Foxkeeper can't be read.
+        /// nil: not chosen, so shared unless the profile has its own.
+        public var stylingChoice: Styling.Choice?
+        /// The styling last written to the profile, and when.
+        public var styling: Styling?
+        public var stylingWritten: Date?
+        /// The folder in Backups with the styling the profile had before ours.
+        public var ownStyling: String?
         public init() {}
     }
 

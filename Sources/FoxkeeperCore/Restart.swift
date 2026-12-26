@@ -5,7 +5,7 @@ extension ProfileSnapshot {
     public var waitingChanges: Int {
         let names = names.filter { status($0) == .waitingForRestart }.union(cleanupNames)
         let settings = Set(names.map { KnownPrefs.telemetryOff[$0] != nil ? "telemetry" : Catalog.item(for: $0, type: nil).id })
-        return settings.count + (shortcuts == .waiting ? 1 : 0)
+        return settings.count + (shortcuts == .waiting ? 1 : 0) + (styling == .waiting ? 1 : 0)
     }
 
     /// Whether Firefox brings this profile's tabs back at its next start.

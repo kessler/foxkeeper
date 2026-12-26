@@ -91,7 +91,7 @@ import Observation
             // Firefox writes here all the time; only these files matter.
             FileWatcher([paths.firefox], latency: 1) { [weak self] changed in
                 let wanted: Set = ["prefs.js", "user.js", "customKeys.json", ".parentlock", "profiles.ini"]
-                if changed.contains(where: { wanted.contains(($0 as NSString).lastPathComponent) || $0.contains("/Profile Groups/") }) { self?.refresh() }
+                if changed.contains(where: { wanted.contains(($0 as NSString).lastPathComponent) || $0.contains("/Profile Groups/") || $0.contains("/chrome/") || $0.hasSuffix("/chrome") }) { self?.refresh() }
             },
         ]
     }
@@ -148,7 +148,7 @@ import Observation
 
     // MARK: Actions
 
-    func needsApply(_ p: ProfileSnapshot) -> Bool { p.userJS == .missing || p.count { $0 == .notApplied } > 0 || p.shortcuts == .notApplied }
+    func needsApply(_ p: ProfileSnapshot) -> Bool { p.userJS == .missing || p.count { $0 == .notApplied } > 0 || p.shortcuts == .notApplied || p.styling == .notApplied }
     var profilesToApply: [ProfileSnapshot] { profiles.filter(needsApply) }
 
     func applyAll() { apply(profilesToApply) }
@@ -158,6 +158,7 @@ import Observation
             do {
                 try engine.apply(p)
                 try engine.applyShortcuts(p)
+                try engine.applyStyling(p)
                 applyErrors[p.id] = nil
             } catch { applyErrors[p.id] = "\(error)" }
         }

@@ -130,7 +130,7 @@ In build order:
 4. **Use Firefox's default:** an override can opt out of a master setting.
 5. **Setting explainer:** the user's own note, Mozilla's description, the default, and flags when a Firefox update removes a setting or changes its default. Many prefs aren't in Mozilla's lists: say "not listed", never "dead".
 6. **Set once, don't enforce:** write a starting value to a closed profile's `prefs.js` one time, then leave it alone.
-7. **Shared styling:** the `chrome/` folder from master, with a per-profile choice. Written only while the profile is closed.
+7. **Shared styling** (built)**:** the `chrome/` folder in `~/.config/foxkeeper`, with a per-profile choice: the shared one, its own or none. ✅ Firefox reads it only at startup and never writes it, so it's written right away, like `user.js`, and doesn't depend on Foxkeeper being open when the profile closes. The choice is kept in `state.json`, not in the settings files.
 
 Shortcuts are one file for all profiles, `~/.config/foxkeeper/customKeys.json`. Shortcuts set inside a profile are never replaced without asking.
 

@@ -40,3 +40,6 @@ PREFS
 echo '{"key_privatebrowsing":{"modifiers":"accel,shift","key":"N"},"toggleSidebarKb":{"modifiers":"control","key":"S"},"manBookmarkKb":{}}' > "$F/Profiles/aa.home/customKeys.json"
 echo 'user_pref("browser.uidensity", 2);' > "$F/Profiles/bb.work/prefs.js"
 : > "$F/Profiles/cc.lab/prefs.js"
+mkdir "$F/Profiles/aa.home/chrome" "$F/Profiles/bb.work/chrome"
+echo '#nav-bar { background: #243047 !important; }' > "$F/Profiles/aa.home/chrome/userChrome.css"
+echo '@-moz-document url("about:newtab") { body { background: #243047 !important; } }' > "$F/Profiles/bb.work/chrome/userContent.css"

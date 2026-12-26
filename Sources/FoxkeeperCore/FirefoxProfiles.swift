@@ -19,6 +19,7 @@ public struct FirefoxProfile: Equatable, Hashable, Sendable, Identifiable {
     public var prefsJS: URL { directory.appending(path: "prefs.js") }
     public var userJS: URL { directory.appending(path: "user.js") }
     public var customKeys: URL { directory.appending(path: "customKeys.json") }
+    public var chrome: URL { directory.appending(path: "chrome") }
     public var lockFile: URL { directory.appending(path: ".parentlock") }
 }
 

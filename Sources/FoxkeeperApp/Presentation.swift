@@ -4,7 +4,7 @@ import SwiftUI
 
 extension ProfileSnapshot {
     /// Some settings only start counting when Firefox next starts this profile.
-    var isWaiting: Bool { count { $0 == .waitingForRestart } > 0 }
+    var isWaiting: Bool { styling == .waiting || count { $0 == .waitingForRestart } > 0 }
 }
 
 extension FirefoxLabels {

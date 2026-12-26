@@ -40,6 +40,7 @@ master.js + profiles/<name>.js + telemetry off  ──CompiledSettings──▶ 
 | Telemetry always off; Firefox's shared switches | Core `KnownPrefs`; App `TelemetryPage` | `EngineTests`, `make uitest` |
 | Import from a tuned profile | Core `Importer`, `KnownPrefs.looksLikeState`; App `ImportSheet` | `EngineTests`, `make uitest` |
 | Shared keyboard shortcuts | Core `Shortcuts`, `Engine.applyShortcuts`; App `ShortcutsPage`, `Presentation.swift` | `EngineTests`, `FirefoxE2ETests` |
+| Shared custom styling (`chrome` folder), per profile: shared, its own or none | Core `Styling.swift`; App `StylingPage.swift` | `EngineTests`, `FirefoxE2ETests`, `make uitest` |
 | Window: sidebar, list, notices | App `MainWindow.swift` | `make uitest` |
 | Setting row, details panel, switches and menus | App `SettingsList.swift`, `SettingControls.swift` | `make uitest` |
 | Add a setting by its about:config name | App `AddSettingSheet`, `ValueEditor` | not covered |
@@ -54,17 +55,19 @@ master.js + profiles/<name>.js + telemetry off  ──CompiledSettings──▶ 
 Breaking one of these can damage someone's Firefox profile or quietly break a promise in the README.
 
 1. **`prefs.js` and `customKeys.json` are only written while the profile is closed**, inside `ProfileLock.hold`, after a backup.
-   Firefox overwrites them when it's open. `user.js` can be written at any time.
+   Firefox overwrites them when it's open. `user.js` and the `chrome` folder can be written at any time.
 2. **Never overwrite a `user.js` that isn't ours**, or that was edited by hand. The checksum in its header tells.
 3. **`state.json` is saved before `user.js`**, so nothing needed to undo a setting is lost. A damaged `state.json` is an error,
    never replaced.
 4. **Telemetry is compiled last**, so no settings file can turn it on.
 5. **Cookies, logins, history and session files are never opened**, and the app makes no network connections.
 6. **A click in the window applies right away. Imports and edits made in another editor wait for Apply.**
-7. **Shortcuts set inside a profile are never replaced without asking.**
+7. **Shortcuts and styling set inside a profile are never replaced without asking.** Its own `chrome` folder is copied to Backups first,
+   and those copies are never thinned out. If the folder is a link, only the link is replaced.
 8. **Restarting never forces Firefox to quit, never touches a program that isn't Firefox, and always asks first**, with a stronger
    warning when the profile won't reopen its tabs.
 9. **`state.json` is read, changed and saved under `Engine.turn`**, because a restart, a refresh and a click run at the same time.
+10. **New fields in `AppState.Profile` are optional**, or `state.json` files from older versions can't be read.
 
 ## Firefox facts that are easy to get wrong
 
@@ -92,7 +95,7 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 |---|---|
 | `make test` | Unit tests |
 | `make e2e` | A real, headless Firefox with a throwaway profile |
-| `make uitest` | Clicks through the app on made-up profiles. Shows a window for about 35 seconds, so run it once, not in a loop |
+| `make uitest` | Clicks through the app on made-up profiles. Shows a window for about 40 seconds, so run it once, not in a loop |
 | `make screenshots` | Rebuilds `docs/images`, with made-up profiles |
 | `make install` | Builds, installs to `/Applications` and restarts the app |
 

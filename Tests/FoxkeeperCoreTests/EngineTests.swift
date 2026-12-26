@@ -321,3 +321,89 @@ extension EngineTests {
         holder.waitUntilExit()
     }
 }
+
+extension EngineTests {
+    private func css(_ p: FirefoxProfile, _ name: String = "userChrome.css") throws -> String? { try Files.readIfPresent(p.chrome.appending(path: name)) }
+
+    @Test func stylingIsSharedAndCanBeUndone() throws {
+        let q = try h.makeProfile("bb.other"), r = try h.makeProfile("cc.styled")
+        try h.register([(p, "Work"), (q, "Other"), (r, "Styled")])
+        try h.write("bar", p.chrome.appending(path: "userChrome.css"))
+        try h.write("pic", p.chrome.appending(path: "img/a.svg"))
+        try h.write("mine", r.chrome.appending(path: "userContent.css"))
+        func all() throws -> [ProfileSnapshot] { try engine.load().profiles }
+        #expect(try all().allSatisfy { $0.styling == .notManaged })
+
+        try engine.importStyling(from: p)
+        #expect(try all().map(\.styling) == [.inSync, .notApplied, .different])
+        #expect(try engine.load().master.entries[Engine.loadsStyling] == .value(.bool(true)), "or Firefox ignores the files")
+        for s in try all() { try engine.applyStyling(s) }
+        #expect(try css(q) == "bar" && css(q, "img/a.svg") == "pic")
+        #expect(try css(r) == nil && css(r, "userContent.css") == "mine", "its own is left alone")
+
+        // An edit to the shared files reaches the profiles that use them, removals included.
+        try h.write("bar2", h.paths.sharedStyling.appending(path: "userChrome.css"))
+        try FileManager.default.removeItem(at: h.paths.sharedStyling.appending(path: "img"))
+        #expect(try all().map(\.styling) == [.notApplied, .notApplied, .different])
+        for s in try all() { try engine.applyStyling(s) }
+        #expect(try css(p) == "bar2" && css(q) == "bar2" && css(q, "img/a.svg") == nil)
+
+        // Everyone's, none, and back to what it had.
+        try engine.useStyling(.shared, in: r)
+        #expect(try css(r) == "bar2" && css(r, "userContent.css") == nil)
+        try engine.useStyling(.none, in: r)
+        #expect(!FileManager.default.fileExists(atPath: r.chrome.path))
+        #expect(try all()[2].styling == .inSync && all()[2].hasSavedStyling)
+        try engine.useStyling(.own, in: r)
+        #expect(try css(r, "userContent.css") == "mine" && all()[2].styling == .own)
+        try engine.useStyling(.own, in: p)
+        #expect(try css(p) == "bar", "even the profile it came from")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: r.directory.path).allSatisfy { !$0.contains("foxkeeper") })
+    }
+
+    @Test func stylingEditedInAProfileIsKept() throws {
+        try h.write("shared", h.paths.sharedStyling.appending(path: "userChrome.css"))
+        try engine.applyStyling(one())
+        try h.write("edited", p.chrome.appending(path: "userChrome.css"))
+        #expect(try one().styling == .different)
+        try engine.applyStyling(one())
+        #expect(try css(p) == "edited")
+        try engine.useStyling(.shared, in: p)
+        try engine.useStyling(.own, in: p)
+        #expect(try css(p) == "edited")
+    }
+
+    @Test func stylingBehindALinkIsNotTouched() throws {
+        let dotfiles = h.paths.home.appending(path: "dotfiles")
+        try h.write("linked", dotfiles.appending(path: "userChrome.css"))
+        try FileManager.default.createSymbolicLink(at: p.chrome, withDestinationURL: dotfiles)
+        try h.write("shared", h.paths.sharedStyling.appending(path: "userChrome.css"))
+        #expect(try one().styling == .different)
+        try engine.useStyling(.shared, in: p)
+        #expect(try css(p) == "shared" && h.read(dotfiles.appending(path: "userChrome.css")) == "linked")
+        try engine.useStyling(.own, in: p)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: p.chrome.path) == dotfiles.path, "the link is back")
+    }
+
+    @Test func stylingWaitsForARestartAndCopiedFilesAreRecognized() throws {
+        let shared = h.paths.sharedStyling.appending(path: "userChrome.css")
+        try h.write("one", shared)
+        try h.write("one", p.chrome.appending(path: "userChrome.css"))
+        #expect(try one().styling == .inSync)
+        try h.write("two", shared)
+        #expect(try one().styling == .notApplied, "copied by hand, but it follows the shared one")
+        try whileOpen {
+            Thread.sleep(forTimeInterval: 0.02)
+            let before = try one().waitingChanges
+            try engine.applyStyling(one())
+            #expect(try css(p) == "two")
+            #expect(try one().styling == .waiting && one().waitingChanges == before + 1)
+        }
+        #expect(try one().styling == .inSync)
+    }
+
+    @Test func readsAStateFileFromBeforeStyling() throws {
+        try h.write(#"{"version":1,"profiles":{"Profiles/aa.work":{"earlier":{},"cleanup":{},"resets":[],"shortcutsPending":false,"overrideFile":"Work.js"}}}"#, h.paths.state)
+        #expect(try one().styling == .notManaged)
+    }
+}
