@@ -186,6 +186,15 @@ import FoxkeeperCore
         check(find("Left to Firefox so far") != nil && find("Recommend features as you browse") != nil, "search finds a setting by its about:config name")
         await press("Recommend features as you browse, everyone", role: nil)
         await later("switching it starts managing it") { read(paths.master).contains("cfr.features\", false") }
+        await type("containers")
+        check(find("Select a container for each new tab, everyone") != nil && find("Use Container Tabs, everyone") != nil, "search finds settings from all of Firefox's pages")
+        check(find("Your list of containers") != nil, "and says what can't be shared")
+        await type("dom.event.contextmenu")
+        check(find("Only in about:config") != nil, "search covers about:config")
+        await press("dom.event.contextmenu.enabled, everyone", role: nil)
+        await later("and those can be set too") { read(paths.master).contains("user_pref(\"dom.event.contextmenu.enabled\", false);") }
+        await type("no such setting")
+        check(find("Neither Firefox's settings nor about:config has") != nil, "only a name Firefox doesn't have finds nothing")
         await press("Clear search")
 
         // Home starts, and something is changed inside Firefox.

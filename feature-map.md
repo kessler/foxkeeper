@@ -35,7 +35,8 @@ master.js + profiles/<name>.js + telemetry off  ──CompiledSettings──▶ 
 | Status of a setting (in sync, waiting, changed in Firefox…) | Core `PrefStatus` in `CompiledSettings.swift` | `EngineTests` |
 | Apply, back up, put dropped settings back | Core `Engine.apply`, `finishWaitingChanges`; `UserJS`, `AppState` | `EngineTests`, `FirefoxE2ETests` |
 | Restart an open profile, with a warning if its tabs won't reopen | Core `Restart.swift`; App `AppModel.restart`, `Notices`, `ProfileHeader`, the alert in `MainWindow` | `EngineTests`, `FirefoxE2ETests`, `make uitest` |
-| Firefox's labels, pages, options, grouped settings | Core `Catalog`, `FirefoxLabels`, `FirefoxDefaults` | `CatalogTests` |
+| Firefox's labels, pages, options, grouped settings | Core `Catalog`, `CatalogItems.swift` (the list), `FirefoxLabels`, `FirefoxDefaults` | `CatalogTests`, `FirefoxE2ETests` |
+| Search all of about:config; explain what is left out | Core `Snapshot.aboutConfigRows`, `RecordedDefaults`, `Catalog.leftOut`; App `LeftOutList` | `CatalogTests`, `make uitest` |
 | Rows, search, set for everyone or one profile, keep a change made in Firefox | Core `SettingRow.swift` | `CatalogTests` |
 | Telemetry always off; Firefox's shared switches | Core `KnownPrefs`; App `TelemetryPage` | `EngineTests`, `make uitest` |
 | Import from a tuned profile | Core `Importer`, `KnownPrefs.looksLikeState`; App `ImportSheet` | `EngineTests`, `make uitest` |
@@ -76,7 +77,7 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 - Firefox sets about 25 shared settings (`SharedPrefs` in that store) again **after** reading `user.js`, main telemetry switches
   included. We can only warn about those. Not about Studies: it's ignored without the technical data switch, and its box is grayed out.
 - A value equal to Firefox's default is usually missing from `prefs.js`. Defaults come from files in `Firefox.app`, and from
-  `Catalog.compiledDefaults` for those compiled into Firefox. Otherwise the status is `unknown`, or `waitingForRestart` after any
+  `Catalog.compiledDefaults` for those compiled into Firefox (`RecordedDefaults`, only trusted for settings in the catalog). Otherwise the status is `unknown`, or `waitingForRestart` after any
   newer apply.
 - `.parentlock` always exists. Only the `fcntl` lock on it says whether the profile is open, and by which process. Its date is the
   last start. Closing any descriptor of it drops our own lock, so everything goes through `ProfileLock`.
@@ -94,12 +95,16 @@ Breaking one of these can damage someone's Firefox profile or quietly break a pr
 | Command | What it does |
 |---|---|
 | `make test` | Unit tests |
-| `make e2e` | A real, headless Firefox with a throwaway profile |
+| `make e2e` | A real, headless Firefox with throwaway profiles. Takes about 45 seconds |
+| `make record-defaults` | After a Firefox update: writes `RecordedDefaults.swift` from a running Firefox |
 | `make uitest` | Clicks through the app on made-up profiles. Shows a window for about 40 seconds, so run it once, not in a loop |
 | `make screenshots` | Rebuilds `docs/images`, with made-up profiles |
 | `make install` | Builds, installs to `/Applications` and restarts the app |
 
 - Never test on real profiles. `scripts/demo-home.sh` creates made-up ones, and `FOXKEEPER_HOME` points the app at them.
+- **A Firefox update added a setting:** `everySettingOnFirefoxsPagesIsAccountedFor` or `everyControlOnFirefoxsPagesIsAccountedFor` fails.
+  Add it to `Catalog.items`. Use `leftOut` only with a reason that people will understand, and tell the user what you left out.
+- If a control changes settings that belong to another item, put those in the option's `also`, and save with `toSet`, not `values`.
 - **New setting name:** add an item to `Catalog.items`, with Firefox's label id if it has one. `CatalogTests` checks ids, wording and
   defaults against the installed Firefox, so it can also fail after a Firefox update.
 - **Clearer name than Firefox's:** set the option's `inFirefox`, so the details panel says what Firefox calls it. DNS over HTTPS does.

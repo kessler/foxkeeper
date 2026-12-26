@@ -16,6 +16,7 @@ private let firefox = URL(filePath: "/Applications/Firefox.app")
             .description = Why.
         b = Plain
         home = { -firefox-home-brand-name } (Default)
+        same = { a.label }
         many = { $count ->
             [one] One tab
            *[other] Tabs
@@ -24,15 +25,21 @@ private let firefox = URL(filePath: "/Applications/Firefox.app")
         #expect(l.texts["a"] == .init(label: "Allow Firefox to run on two lines", description: "Why."))
         #expect(l.texts["b"]?.label == "Plain")
         #expect(l.texts["home"]?.label == "Firefox Home (Default)")
+        #expect(l.texts["same"]?.label == "Allow Firefox to run on two lines")
         #expect(l.texts["many"]?.label == nil)
     }
 
     /// Fails when a Firefox update renames a label, so the catalog can be brought up to date.
     @Test(.enabled(if: FileManager.default.fileExists(atPath: firefox.path))) func everyLabelExistsInTheInstalledFirefox() throws {
         let l = try FirefoxLabels.read(app: firefox)
-        let ids = Catalog.items.flatMap { [$0.name.id, $0.detailID] + $0.options.flatMap { [$0.name.id, $0.inFirefox?.name.id, $0.inFirefox?.box.id] } }.compactMap { $0 } + Catalog.Page.allCases.compactMap(\.labelID)
-        for id in Set(ids) { #expect(l.texts[id] != nil, "\(id)") }
-        for i in Catalog.items { if let id = i.name.id { #expect(l.texts[id]?.label == i.name.fallback, "\(id)") } }
+        var ids = Set(Catalog.Page.allCases.compactMap(\.labelID))
+        for i in Catalog.items {
+            ids.formUnion([i.name.id, i.detailID, i.typed?.id].compactMap { $0 })
+            for o in i.options { ids.formUnion([o.name.id, o.inFirefox?.name.id, o.inFirefox?.box?.id].compactMap { $0 }) }
+        }
+        for id in ids { #expect(l.texts[id] != nil, "\(id)") }
+        let names: [Catalog.Name] = Catalog.items.flatMap { i in [i.name] + i.options.flatMap { [$0.name, $0.inFirefox?.name].compactMap { $0 } } }
+        for n in names + Catalog.leftOut.map(\.name) { if let id = n.id { #expect(l.texts[id]?.label == n.fallback, "\(id)") } }
     }
 
     @Test func renamedOptionsSayWhatFirefoxCallsThem() {
@@ -46,6 +53,24 @@ private let firefox = URL(filePath: "/Applications/Firefox.app")
     @Test(.enabled(if: FileManager.default.fileExists(atPath: firefox.path))) func assumedDefaultsMatchFirefoxsFiles() throws {
         let files = try FirefoxDefaults.read(app: firefox)
         for (name, v) in Catalog.assumedDefaults { if let real = files.values[name] { #expect(real == v, "\(name)") } }
+    }
+
+    /// Fails when Firefox's settings pages use a setting that we neither offer nor explain. Add it to `Catalog.items`, or
+    /// to `leftOut` with a reason people will understand.
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: firefox.path))) func everySettingOnFirefoxsPagesIsAccountedFor() throws {
+        let code = try OmniArchive.text(firefox.appending(path: "Contents/Resources/browser/omni.ja"), ["chrome/browser/content/browser/preferences/*js"])
+        let names = Set(code.matches(of: /id:\s*"([a-zA-Z][\w\-]*(?:\.[\w\-]+)+)",\s*type:/).map { String($0.1) })
+        #expect(names.count > 200, "Firefox's code looks different, so this test no longer sees its settings")
+        let missing = names.filter { !Catalog.explains($0) }.sorted()
+        #expect(missing.isEmpty, "\(missing)")
+    }
+
+    @Test func aboutConfigNamesAreRecorded() {
+        #expect(RecordedDefaults.values.count > 5000)
+        #expect(RecordedDefaults.values["browser.startup.page"] == .int(1) && RecordedDefaults.values["browser.anchor_color"] == .string("#0000EE"))
+        for i in Catalog.items where i.kind == .value { #expect(Catalog.assumedDefaults[i.id] != nil, "\(i.id): without a default we can't tell a number from text") }
+        let ids = Catalog.leftOut.map(\.id)
+        #expect(Set(ids).count == ids.count)
     }
 
     @Test func catalogIsConsistent() {
@@ -85,6 +110,27 @@ extension EngineTests {
         #expect(try row(etp.id).everyone == .other(.string("strict")), "changed by hand, so it's neither level")
     }
 
+    @Test func oneTrackingChoiceMakesTheLevelCustomAndALevelClearsIt() throws {
+        let etp = Catalog.item(for: "browser.contentblocking.category", type: nil), cookies = Catalog.item(for: "network.cookie.cookieBehavior", type: nil)
+        try engine.set(etp.options[1].toSet, for: nil)
+        try engine.set(cookies.options[4].toSet, for: nil)
+        #expect(try row(etp.id).everyone == .other(.string("custom")), "or Firefox undoes it at the next start")
+        #expect(try engine.load().master.entries["privacy.trackingprotection.enabled"] == .value(.bool(true)), "the rest of Strict stays")
+        try engine.set(etp.options[1].toSet, for: nil)
+        #expect(try row(etp.id).everyone == .option(1) && !row(cookies.id).isManaged)
+    }
+
+    @Test func blockingAIBlocksEveryFeature() throws {
+        let all = Catalog.item(for: "browser.ai.control.default", type: nil)
+        try engine.set(all.options[1].toSet, for: nil)
+        let features = Catalog.items.filter { $0.page == .ai && $0.kind == .choice }
+        #expect(features.count > 5)
+        for i in features { #expect(try row(i.id).everyone == .option(i.options.count - 1), "\(i.id)") }
+        #expect(try row("browser.ml.linkPreview.optin").everyone == .option(0))
+        try engine.set(all.options[0].toSet, for: nil)
+        for i in features { #expect(try !row(i.id).isManaged, "\(i.id)") }
+    }
+
     @Test func leavingItToFirefoxWorksInBothPlaces() throws {
         let density = Catalog.item(for: "browser.uidensity", type: nil)
         try engine.set(density.options[2].values, for: nil)
@@ -115,6 +161,35 @@ extension EngineTests {
         #expect(rows.map(\.id) == ["signon.rememberSignons", "some.unknown"])
         #expect(rows[1].item.kind == .toggle && rows[1].everyone == .option(1))
         let none = FirefoxLabels()
-        #expect(rows[0].matches("save pass", none) && rows[0].matches("signon.rem", none) && rows[0].matches("autofill", none) && !rows[0].matches("cookie", none))
+        #expect(rows[0].matches(Search("save pass"), none) && rows[0].matches(Search("signon.rem"), none) && rows[0].matches(Search("autofill"), none) && !rows[0].matches(Search("cookie"), none))
+    }
+}
+
+extension EngineTests {
+    @Test func searchFindsEverythingInAboutConfig() throws {
+        let s = try engine.load(), none = FirefoxLabels()
+        func known(_ q: String) -> [String] { s.rows().filter { $0.matches(Search(q), none) }.map(\.id) }
+        #expect(known("containers").contains("privacy.userContext.newTabContainerOnLeftClick.enabled") && known("containers").contains("privacy.userContext.enabled"))
+        #expect(known("tab new container") == ["privacy.userContext.newTabContainerOnLeftClick.enabled"], "words in any order")
+
+        let found = s.aboutConfigRows(Search("ui.key.menuAccessKey")).rows
+        #expect(found.map(\.id).contains("ui.key.menuAccessKeyFocuses"))
+        #expect(s.aboutConfigRows(Search("own")).rows.contains { $0.id == "own" && $0.everyone != .option(0) }, "what a profile has set counts too")
+        let many = s.aboutConfigRows(Search("enabled"))
+        #expect(many.rows.count == Snapshot.shownFromAboutConfig && many.total > 500)
+        for n in ["toolkit.telemetry.unified", "toolkit.profiles.storeID", "browser.startup.page", "browser.download.dir"] { #expect(s.aboutConfigRows(Search(n)).rows.allSatisfy { $0.id != n }, "\(n)") }
+
+        // Set one, and it becomes a setting like any other.
+        let row = try #require(s.aboutConfigRows(Search("dom.event.contextmenu.enabled")).rows.first)
+        #expect(row.everyone == .option(1), "on by default")
+        try engine.set(row.item.options[0].values, for: nil)
+        #expect(try engine.load().rows().first { $0.id == row.id }?.everyone == .option(0))
+    }
+
+    @Test func searchExplainsWhatIsLeftOut() {
+        let none = FirefoxLabels()
+        func why(_ q: String) -> [String] { Catalog.leftOut.filter { $0.matches(Search(q), none) }.map(\.name.fallback) }
+        #expect(why("search engine").contains("Default search engine"))
+        #expect(why("browser.download.dir") == ["Save files to"])
     }
 }

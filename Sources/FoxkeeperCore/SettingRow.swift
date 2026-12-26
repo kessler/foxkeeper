@@ -37,11 +37,23 @@ public struct SettingRow: Equatable, Sendable, Identifiable {
         }
     }
 
-    /// Matches Firefox's label, its page and the about:config names, so any of them finds it.
-    public func matches(_ search: String, _ labels: FirefoxLabels) -> Bool {
-        let q = search.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty || ([item.name.text(labels), item.page.title(labels)] + item.prefs).contains { $0.localizedCaseInsensitiveContains(q) }
+    /// Matches Firefox's label, its options, its page and the about:config names, so any of them finds it.
+    public func matches(_ search: Search, _ labels: FirefoxLabels) -> Bool {
+        search.matches(([item.name.text(labels), item.page.title(labels)] + (item.kind == .choice ? item.options.map { $0.name.text(labels) } : []) + item.prefs).joined(separator: " "))
     }
+}
+
+/// What was typed into the search field. Every word has to appear, in any order.
+public struct Search: Equatable, Sendable {
+    public let text: String
+    let words: [String]
+    public init(_ text: String) {
+        self.text = text.trimmingCharacters(in: .whitespaces)
+        // "containers" should find "Use Container Tabs".
+        words = self.text.lowercased().split(separator: " ").map { $0.count > 3 && $0.hasSuffix("s") && !$0.hasSuffix("ss") ? String($0.dropLast()) : String($0) }
+    }
+    public var isEmpty: Bool { words.isEmpty }
+    func matches(_ text: String) -> Bool { let t = text.lowercased(); return words.allSatisfy(t.contains) }
 }
 
 extension Snapshot {
@@ -58,10 +70,29 @@ extension Snapshot {
         return (Catalog.items + other).map(row)
     }
 
+    public static let shownFromAboutConfig = 40
+
+    /// Everything else in about:config that matches: what Firefox has a default for, and what a profile has set.
+    /// Leaves out what isn't for people to set. Returns the first ones, and how many there are.
+    public func aboutConfigRows(_ search: Search) -> (rows: [SettingRow], total: Int) {
+        guard search.text.count >= 3 else { return ([], 0) }
+        let names = Set(RecordedDefaults.values.keys).union(profiles.first?.defaults.values.keys.map(\.self) ?? []).union(profiles.flatMap(\.current.keys))
+        let used = Set(master.entries.keys).union(profiles.flatMap(\.override.entries.keys))
+        let typed = search.text.lowercased()
+        func rank(_ n: String) -> Int { let n = n.lowercased(); return n == typed ? 0 : n.hasPrefix(typed) ? 1 : n.hasPrefix("services.sync.prefs.") ? 3 : 2 }
+        let found = names.filter { n in
+            search.matches(n) && !used.contains(n) && !Catalog.isKnown(n) && KnownPrefs.telemetryOff[n] == nil && !KnownPrefs.isInternal(n) && !Catalog.isLeftOut(n) && !profiles.contains { $0.shared[n] != nil }
+        }.sorted { rank($0) == rank($1) ? $0 < $1 : rank($0) < rank($1) }
+        return (found.prefix(Self.shownFromAboutConfig).map { n in row(Catalog.item(for: n, type: normal(n) ?? profiles.lazy.compactMap { $0.current[n] }.first)) }, found.count)
+    }
+
+    private func normal(_ name: String) -> PrefValue? { profiles.first?.defaults.values[name] ?? RecordedDefaults.values[name] }
+
     public func row(_ item: Catalog.Item) -> SettingRow {
         let entries = master.entries
         func inMaster(_ n: String) -> PrefValue? { if case .value(let v)? = entries[n] { return v }; return nil }
-        func value(_ get: (String) -> PrefValue?) -> SettingRow.Value {
+        func value(_ set: (String) -> PrefValue?) -> SettingRow.Value {
+            let get = item.isKnown ? set : { set($0) ?? normal($0) }
             if let i = item.option(get) { return .option(i) }
             return .other(get(item.prefs[0]) ?? Catalog.assumedDefaults[item.prefs[0]])
         }

@@ -106,6 +106,8 @@ The other shared prefs are shown as "managed by Firefox" and left alone.
 - A switch in the window is saved and applied at once. Files edited elsewhere, and imports, wait for Apply.
 - What has to wait for a profile to close is finished when it closes, or the next time Foxkeeper opens.
 - `CatalogTests` fails when a Firefox update renames a label.
+- **Everything on Firefox's settings pages is offered, unless there's a reason not to.** The first list held only what one tuned profile had changed, and searching for anything else said it didn't exist. What's left out is in `Catalog.leftOut` with its reason, which search shows. Two tests compare the list with Firefox: one reads the code of its settings pages, the other opens the pages.
+- What each control changes was recorded by flipping it in a running Firefox, because some change several settings. ✅ With all of them changed at once, Firefox keeps every value. The exceptions found that way: custom tracking protection only sticks with the level at "Custom", so the two go together, and Firefox locks "Require device sign in".
 
 **Structure:** SwiftPM, like Pointsman. A pure, unit-tested core library (profile discovery, `user.js` generation, diffs) and a SwiftUI app on top.
 

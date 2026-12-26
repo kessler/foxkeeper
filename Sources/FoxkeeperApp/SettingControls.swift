@@ -9,6 +9,8 @@ struct SettingControl: View {
     var profile: ProfileSnapshot?
     /// In the list, typed values are only shown; the details panel edits them.
     var editsText = false
+    /// "Custom…" was picked, but nothing is typed yet.
+    @State private var typing = false
 
     private var value: SettingRow.Value { profile.flatMap { p in row.profiles.first { $0.id == p.id }?.value } ?? row.everyone }
     private var label: String { "\(row.item.name.text(model.labels)), \(profile?.profile.name ?? "everyone")" }
@@ -22,16 +24,28 @@ struct SettingControl: View {
                 Text(row.text(value, model.labels).isEmpty ? "Not set" : row.text(value, model.labels)).font(.system(size: 13)).foregroundStyle(Theme.dusk).lineLimit(1).truncationMode(.middle).frame(maxWidth: 170, alignment: .trailing)
             }
         default:
-            Picker(label, selection: Binding(get: { if case .option(let i) = value { return i }; return -1 }, set: { if $0 >= 0 { choose($0) } })) {
-                ForEach(row.item.options.indices, id: \.self) { Text(row.item.options[$0].name.text(model.labels)).tag($0) }
-                if case .other = value { Text(row.item.options.count == 2 && row.item.prefs.count > 1 ? "Custom" : row.text(value, model.labels)).tag(-1) }
+            let takesText = editsText && row.item.typed != nil
+            VStack(alignment: .leading, spacing: 7) {
+                Picker(label, selection: Binding(get: { if !typing, case .option(let i) = value { return i }; return -1 }, set: { typing = $0 < 0; if $0 >= 0 { choose($0) } })) {
+                    ForEach(row.item.options.indices, id: \.self) { Text(row.item.options[$0].name.text(model.labels)).tag($0) }
+                    if takesText { Text(row.item.typed!.text(model.labels)).tag(-1) } else if case .other = value { Text(isCustom ? "Custom" : row.text(value, model.labels)).tag(-1) }
+                }
+                .labelsHidden().pickerStyle(.menu).modifier(MenuWidth(isLong: row.item.options.contains { $0.name.text(model.labels).count > 28 }))
+                if takesText, typing || current != nil { TypedValue(row: row, value: current, label: label) { v in typing = false; model.change { try $0.set([row.item.id: v], for: profile) } } }
             }
-            .labelsHidden().pickerStyle(.menu).fixedSize()
         }
     }
+    /// Firefox's own word for tracking protection that matches no level.
+    private var isCustom: Bool { row.item.id == "browser.contentblocking.category" }
 
     private var current: PrefValue? { if case .other(let v) = value { return v }; return nil }
-    private func choose(_ i: Int) { model.change { try $0.set(row.item.options[i].values, for: profile) } }
+    private func choose(_ i: Int) { model.change { try $0.set(row.item.options[i].toSet, for: profile) } }
+}
+
+/// As wide as its longest option, but never so wide that it squeezes the setting's name or leaves the details panel.
+private struct MenuWidth: ViewModifier {
+    let isLong: Bool
+    func body(content: Content) -> some View { if isLong { content.frame(width: 245) } else { content.fixedSize() } }
 }
 
 struct TypedValue: View {

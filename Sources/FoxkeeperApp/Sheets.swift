@@ -10,6 +10,7 @@ struct AddSettingSheet: View {
     /// nil: master.
     @State private var target: String?
 
+    private func known(_ name: String) -> PrefValue? { model.defaults.values[name] ?? RecordedDefaults.values[name] }
     private var cleanName: String { name.trimmingCharacters(in: .whitespaces) }
     private var problem: String? {
         if KnownPrefs.telemetryOff[cleanName] != nil { return "This is telemetry, which is always off." }
@@ -18,8 +19,8 @@ struct AddSettingSheet: View {
         return nil
     }
     private var suggestions: [String] {
-        guard cleanName.count >= 3, model.defaults.values[cleanName] == nil else { return [] }
-        return model.defaults.values.keys.filter { $0.localizedCaseInsensitiveContains(cleanName) }.sorted().prefix(6).map(\.self)
+        guard cleanName.count >= 3, known(cleanName) == nil else { return [] }
+        return Set(model.defaults.values.keys).union(RecordedDefaults.values.keys).filter { $0.localizedCaseInsensitiveContains(cleanName) }.sorted().prefix(6).map(\.self)
     }
 
     var body: some View {
@@ -27,9 +28,9 @@ struct AddSettingSheet: View {
             Section("Add a setting") {
                 TextField("Name", text: $name, prompt: Text("browser.tabs.warnOnClose")).font(.body.monospaced())
                 ForEach(suggestions, id: \.self) { s in Button(s) { name = s }.buttonStyle(.link).font(.callout.monospaced()) }
-                if let d = model.defaults.values[cleanName] { LabeledContent("Firefox's default", value: d.display) }
+                if let d = known(cleanName) { LabeledContent("Firefox's default", value: d.display) }
                 if let problem { Text(problem).foregroundStyle(.red) }
-                ValueEditor(draft: $draft, fixedKind: model.defaults.values[cleanName] != nil)
+                ValueEditor(draft: $draft, fixedKind: known(cleanName) != nil)
                 Picker("For", selection: $target) {
                     Text("Every profile (master)").tag(String?.none)
                     ForEach(snapshot.profiles) { Text("Only \($0.profile.name)").tag(Optional($0.id)) }
@@ -38,7 +39,7 @@ struct AddSettingSheet: View {
         }
         .formStyle(.grouped)
         .frame(width: 480)
-        .onChange(of: cleanName) { if let d = model.defaults.values[cleanName] { draft = .init(d) } }
+        .onChange(of: cleanName) { if let d = known(cleanName) { draft = .init(d) } }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {

@@ -7,7 +7,10 @@ public struct FirefoxLabels: Equatable, Sendable {
     public init(texts: [String: Text] = [:]) { self.texts = texts }
 
     public static func read(app: URL) throws -> FirefoxLabels {
-        from(try OmniArchive.text(app.appending(path: "Contents/Resources/browser/omni.ja"), ["localization/en-US/*.ftl"]))
+        let resources = app.appending(path: "Contents/Resources")
+        // The names of Firefox's products are in the other archive.
+        return from(try OmniArchive.text(resources.appending(path: "omni.ja"), ["localization/en-US/toolkit/branding/*.ftl"])
+            + "\n" + OmniArchive.text(resources.appending(path: "browser/omni.ja"), ["localization/en-US/*.ftl"]))
     }
 
     /// The part of Fluent these files need: messages with attributes. Texts with plurals or variables are left out.
@@ -34,17 +37,20 @@ public struct FirefoxLabels: Equatable, Sendable {
                 } else { messages[id, default: [:]][key] = [messages[id]?[key], t].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
             }
         }
-        func resolve(_ s: String?) -> String? {
+        func label(_ m: [String: String]) -> String? { m["label"] ?? m["heading"] ?? m["aria-label"] ?? m["value"] }
+        func resolve(_ s: String?, _ depth: Int = 0) -> String? {
             guard var s, !s.isEmpty else { return nil }
+            // A label that is another label: "{ httpsonly-group.label }".
+            if depth < 3, let m = s.wholeMatch(of: /\{\s*([a-z][a-zA-Z0-9-]*)(\.[a-z-]+)?\s*\}/), let other = messages[String(m.1)] { return resolve(label(other), depth + 1) }
             while let r = s.range(of: #"\{\s*-[a-z0-9-]+\s*\}"#, options: .regularExpression) {
                 let term = s[r].trimmingCharacters(in: CharacterSet(charactersIn: "{} "))
                 // Some names live elsewhere in Firefox: "-firefox-home-brand-name" -> "Firefox Home".
-                s.replaceSubrange(r, with: terms[term] ?? term.dropFirst().replacingOccurrences(of: "-brand-name", with: "").split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " "))
+                s.replaceSubrange(r, with: terms[term].flatMap { $0.isEmpty ? nil : $0 } ?? term.dropFirst().replacingOccurrences(of: "-brand-name", with: "").split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " "))
             }
             return s.contains("{") || s.contains("<") ? nil : s
         }
         return FirefoxLabels(texts: messages.mapValues { m in
-            Text(label: resolve(m["label"] ?? m["heading"] ?? m["aria-label"] ?? m["value"]), description: resolve(m["description"] ?? m["message"]))
+            Text(label: resolve(label(m)), description: resolve(m["description"] ?? m["message"]))
         })
     }
 }

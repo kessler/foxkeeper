@@ -76,10 +76,13 @@ struct HomeView: View {
     var body: some View {
         let all = snapshot.rows()
         let managed = all.filter(\.isManaged)
-        let sections = self.sections(all, managed)
+        let query = Search(search)
+        let more = isSearching ? snapshot.aboutConfigRows(query) : (rows: [], total: 0)
+        let sections = self.sections(all, managed, query) + (more.rows.isEmpty ? [] : [Section(id: "about:config", title: "Only in about:config", rows: more.rows)])
+        let leftOut = isSearching ? Catalog.leftOut.filter { $0.matches(query, model.labels) } : []
         let shown = sections.flatMap(\.rows)
         let showsSettings = isSearching || ![.shortcuts, .styling, .telemetry].contains(place)
-        let current = all.first { $0.id == selected } ?? shown.first
+        let current = (all + more.rows).first { $0.id == selected } ?? shown.first
         HStack(spacing: 0) {
             Sidebar(snapshot: snapshot, managed: managed, place: $place).onChange(of: place) { search = "" }
             VStack(alignment: .leading, spacing: 0) {
@@ -90,11 +93,13 @@ struct HomeView: View {
                         if !isSearching, case .profile(let id) = place, let p = snapshot.profiles.first(where: { $0.id == id }) { ProfileHeader(p: p).padding(.horizontal, 14).padding(.bottom, 6) }
                         if !showsSettings {
                             if place == .shortcuts { ShortcutsPage(snapshot: snapshot).padding(14) } else if place == .styling { StylingPage(snapshot: snapshot).padding(14) } else { TelemetryPage(snapshot: snapshot).padding(14) }
-                        } else if shown.isEmpty { empty(hasSettings: !managed.isEmpty) } else {
+                        } else if shown.isEmpty && leftOut.isEmpty { empty(hasSettings: !managed.isEmpty) } else {
                             ForEach(sections) { s in
                                 if let t = s.title { Text(t).font(.system(size: 17, weight: .bold)).padding(.leading, 14).padding(.top, 18).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
                                 ForEach(s.rows) { r in SettingRowView(row: r, isSelected: detailsOpen && current?.id == r.id, profile: scope) { selected = r.id; detailsOpen = true } }
                             }
+                            if more.total > more.rows.count { Text("\(more.total - more.rows.count) more match. Type more of the name to narrow it down.").font(.system(size: 12.5)).foregroundStyle(Theme.dusk).padding(14) }
+                            if !leftOut.isEmpty { LeftOutList(items: leftOut).padding(14) }
                         }
                     }
                     .padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
@@ -114,13 +119,13 @@ struct HomeView: View {
 
     struct Section: Identifiable { var id: String; var title: String?; var rows: [SettingRow] }
 
-    private func sections(_ all: [SettingRow], _ managed: [SettingRow]) -> [Section] {
+    private func sections(_ all: [SettingRow], _ managed: [SettingRow], _ query: Search) -> [Section] {
         func byPage(_ rows: [SettingRow]) -> [Section] {
             Catalog.Page.allCases.compactMap { p in let r = rows.filter { $0.item.page == p }; return r.isEmpty ? nil : Section(id: p.rawValue, title: p.title(model.labels), rows: r) }
         }
         if isSearching {
-            let unused = all.filter { !$0.isManaged && $0.matches(search, model.labels) }
-            return byPage(managed.filter { $0.matches(search, model.labels) }) + (unused.isEmpty ? [] : [Section(id: "unused", title: "Left to Firefox so far", rows: unused)])
+            let unused = all.filter { !$0.isManaged && $0.matches(query, model.labels) }
+            return byPage(managed.filter { $0.matches(query, model.labels) }) + (unused.isEmpty ? [] : [Section(id: "unused", title: "Left to Firefox so far", rows: unused)])
         }
         switch place {
         case .all: return byPage(managed)
@@ -171,7 +176,7 @@ struct HomeView: View {
 
     private func empty(hasSettings: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if isSearching { Text("No setting matches “\(search)”.").foregroundStyle(Theme.dusk) }
+            if isSearching { Text("Neither Firefox's settings nor about:config has “\(search)”.").foregroundStyle(Theme.dusk) }
             else if !hasSettings {
                 Text("Start with a profile you already like. Foxkeeper copies its settings, and you choose which ones every profile should share.").foregroundStyle(Theme.dusk).fixedSize(horizontal: false, vertical: true)
                 Button("Import from a Profile…") { importing = true }.buttonStyle(PillStyle(prominent: true))
@@ -180,6 +185,24 @@ struct HomeView: View {
             else { Text("Nothing here right now.").foregroundStyle(Theme.dusk) }
         }
         .font(.system(size: 14)).padding(14)
+    }
+}
+
+/// Things on Firefox's settings pages that can't be shared, so that a search for them doesn't come up empty.
+struct LeftOutList: View {
+    @Environment(AppModel.self) private var model
+    let items: [Catalog.LeftOut]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Not in Foxkeeper").font(.system(size: 17, weight: .bold)).padding(.top, 4).accessibilityAddTraits(.isHeader)
+            ForEach(items) { i in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(i.name.text(model.labels)).font(.system(size: 14.5, weight: .medium))
+                    Text(i.reason).font(.system(size: 12.5)).foregroundStyle(Theme.dusk).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 }
 
@@ -257,6 +280,10 @@ extension Catalog.Page {
         case .passwords: return "key"
         case .appearance: return "paintpalette"
         case .languages: return "globe"
+        case .downloads: return "arrow.down.circle"
+        case .accessibility: return "accessibility"
+        case .ai: return "sparkles"
+        case .permissions: return "hand.raised"
         case .about: return "info.circle"
         case .config: return "wrench.adjustable"
         }

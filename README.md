@@ -25,14 +25,14 @@ and every profile has it the next time it starts.
 
 ## What it does
 
-**One list instead of about:config.** Settings have the same names and pages as in Firefox, read from your own copy of
-Firefox. A profile only shows up under a setting when it does something different.
+**One list instead of about:config.** It has the settings from Firefox's own settings pages, with the same names, read from your
+own copy of Firefox. The few that can't be shared are explained when you search for them. A profile only shows up under a setting when it does something different.
 
 **Exceptions, where you want them.** Vertical tabs everywhere, but not at work? Flip it for that profile only. Everything else
 still follows the rest.
 
 **The about:config names are one click away.** The details panel shows where to find a setting in Firefox and what it's called
-internally. Search finds it by either name, including settings you don't manage yet.
+internally. Search finds it by either name, and covers everything in about:config too.
 
 <p align="center"><img src="docs/images/search.png" width="760" alt="Searching for “tab” finds managed settings, and ones that are still left to Firefox"></p>
 

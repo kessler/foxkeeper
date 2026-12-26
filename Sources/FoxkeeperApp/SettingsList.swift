@@ -13,7 +13,7 @@ struct SettingRowView: View {
         HStack(spacing: 14) {
             Button(action: select) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(row.item.name.text(model.labels)).font(row.item.isKnown ? .system(size: 14.5, weight: .medium) : .system(size: 13, design: .monospaced)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(row.item.isKnown ? row.item.name.text(model.labels) : breakable(row.item.id)).font(row.item.isKnown ? .system(size: 14.5, weight: .medium) : .system(size: 13, design: .monospaced)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if let profile, row.profiles.first(where: { $0.id == profile.id })?.isOwn == true {
                         Text("Everyone else: \(row.text(row.everyone, model.labels))").font(.system(size: 12.5)).foregroundStyle(Theme.dusk)
                     }
@@ -129,6 +129,7 @@ struct DetailsPanel: View {
     }
 
     private func caption(_ t: String) -> some View { Text(t).font(.system(size: 11.5)).foregroundStyle(Theme.dusk).padding(.top, 12) }
-    /// Lets long names wrap after a dot instead of in the middle of a word.
-    private func breakable(_ s: String) -> String { s.replacingOccurrences(of: ".", with: ".\u{200B}") }
 }
+
+/// Lets long about:config names wrap after a dot instead of in the middle of a word.
+private func breakable(_ s: String) -> String { s.replacingOccurrences(of: ".", with: ".\u{200B}") }

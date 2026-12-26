@@ -222,4 +222,97 @@ struct FirefoxE2ETests {
         #expect(try bar(f) == "1")
         try f.quit()
     }
+
+    /// Opens every page of Firefox's settings. A control that we neither offer nor explain fails the test.
+    @Test func everyControlOnFirefoxsPagesIsAccountedFor() throws {
+        let h = try TempHome()
+        let p = try h.makeProfile("e2e.pages", prefs: "user_pref(\"remote.prefs.recommended\", false);\nuser_pref(\"marionette.port\", 2956);\n")
+        let f = try HeadlessFirefox(p, home: h.paths.home, port: 2956)
+        _ = try f.js("window.gBrowser.selectedTab = window.gBrowser.addTrustedTab('about:preferences');")
+        usleep(3_000_000)
+        let page = "const page = window.gBrowser.browsers.find(b => b.currentURI.spec.startsWith('about:preferences')).contentWindow; "
+        let panes = try #require(try f.js(page + "return [...page.document.querySelectorAll('setting-pane')].map(e => e.getAttribute('data-category'));") as? [String])
+        for pane in panes { _ = try f.js(page + "page.gotoPref(\(PrefValue.quote(pane))); return null;"); usleep(150_000) }
+        usleep(1_000_000)
+        let controls = try #require(try f.js(page + """
+        const all = root => [...root.querySelectorAll("*")].flatMap(e => [...(e.matches("setting-control") ? [e] : []), ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
+        const input = ["moz-checkbox", "moz-toggle", "moz-select", "moz-radio-group", "moz-visual-picker", "moz-input-text", "moz-input-folder", "moz-input-search", "moz-input-number"];
+        return all(page.document).map(e => e.config).filter(c => c && input.includes(c.control || "moz-checkbox"))
+          .map(c => [String(c.id), String(c.l10nId || ""), (c.options || []).map(o => String(o.l10nId || "")).join(" ")]);
+        """) as? [[String]])
+        try f.quit()
+        #expect(panes.count > 20 && controls.count > 120, "\(panes.count) pages and \(controls.count) controls: this test no longer sees Firefox's settings")
+        let missing = controls.filter { c in ![c[0], c[1]].contains(where: Catalog.explains) && !c[2].split(separator: " ").contains { Catalog.explains(String($0)) } }.map { "\($0[0]) (\($0[1]))" }
+        #expect(missing.isEmpty, "\(missing)")
+    }
+
+    /// Changes every setting we offer at once, and asks Firefox whether it took them.
+    @Test func firefoxTakesEverySetting() throws {
+        let h = try TempHome()
+        let p = try h.makeProfile("e2e.all", prefs: "user_pref(\"remote.prefs.recommended\", false);\nuser_pref(\"marionette.port\", 2957);\n")
+        try h.register([(p, "All")])
+        let engine = Engine(paths: h.paths, defaults: try FirefoxDefaults.read(app: URL(filePath: "/Applications/Firefox.app")))
+        var wanted: [String: PrefValue] = [:]
+        for i in Catalog.items {
+            if i.kind == .value {
+                switch Catalog.assumedDefaults[i.id] { case .int?: wanted[i.id] = .int(11); default: wanted[i.id] = .string(i.id.contains("color") ? "#112233" : "en") }
+            } else if let now = i.option({ _ in nil }) {
+                guard i.id != "browser.contentblocking.category" else { continue }  // The settings under it need the level to be "custom".
+                for (n, v) in i.options[now == 0 ? 1 : 0].toSet where v != nil || i.prefs.contains(n) { wanted[n] = v ?? Catalog.assumedDefaults[n] }
+            }
+        }
+        wanted["sidebar.main.tools"] = nil  // Firefox adds its own tools to it.
+        // A proxy and permanent private browsing would keep this test's own Firefox from working normally.
+        for n in ["network.proxy.type", "browser.privatebrowsing.autostart"] { wanted[n] = nil }
+        try engine.set(wanted.mapValues { $0 }, for: nil)
+        try engine.apply(try #require(try engine.load().profiles.first))
+        let f = try HeadlessFirefox(p, home: h.paths.home, port: 2957)
+        usleep(2_000_000)
+        let now = try #require(try f.js("""
+        const b = Services.prefs, out = {};
+        for (const n of \(String(decoding: try JSONSerialization.data(withJSONObject: Array(wanted.keys)), as: UTF8.self))) {
+          const t = b.getPrefType(n); out[n] = t == 128 ? "b" + Number(b.getBoolPref(n)) : t == 64 ? "i" + b.getIntPref(n) : t == 32 ? "s" + b.getStringPref(n) : "";
+        }
+        return out;
+        """) as? [String: String])
+        try f.quit()
+        let refused = wanted.filter { n, v in
+            switch v { case .bool(let b): return now[n] != "b\(b ? 1 : 0)"; case .int(let i): return now[n] != "i\(i)"; case .string(let s): return now[n] != "s" + s }
+        }
+        #expect(refused.isEmpty, "\(refused.map { "\($0.key): wanted \($0.value.display), Firefox has \(now[$0.key] ?? "nothing")" }.sorted())")
+    }
+}
+
+/// Writes RecordedDefaults.swift from a running Firefox. `make record-defaults`, after a Firefox update.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["FOXKEEPER_RECORD"] != nil))
+struct RecordDefaults {
+    @Test func record() throws {
+        let h = try TempHome()
+        let p = try h.makeProfile("record", prefs: "user_pref(\"remote.prefs.recommended\", false);\nuser_pref(\"marionette.port\", 2955);\n")
+        let f = try HeadlessFirefox(p, home: h.paths.home, port: 2955)
+        let text = try #require(try f.js("""
+        const d = Services.prefs.getDefaultBranch(""), out = [];
+        for (const n of d.getChildList("").sort()) {
+          let v;
+          try {
+            switch (d.getPrefType(n)) {
+              case 128: v = "b" + Number(d.getBoolPref(n)); break;
+              case 64: v = "i" + d.getIntPref(n); break;
+              case 32: v = "s" + d.getStringPref(n); break;
+            }
+          } catch (e) {}
+          // Long ones are Mozilla's own data, and paths and versions belong to this Mac.
+          if (!v || /[\\n\\r]/.test(v)) continue;
+          out.push(n + "=" + (v.length > 200 || /\\/(Users|private|var)\\//.test(v) ? "s…" : v));
+        }
+        return Services.appinfo.version + "\\n" + out.join("\\n");
+        """) as? String)
+        try f.quit()
+        let lines = text.split(separator: "\n", maxSplits: 1)
+        let out = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/FoxkeeperCore/RecordedDefaults.swift").standardized
+        let old = try String(contentsOf: out, encoding: .utf8)
+        let mark = "    // Recorded: "
+        let head = try #require(old.range(of: mark))
+        try (old[..<head.lowerBound] + mark + "Firefox \(lines[0]). Don't edit, run `make record-defaults`.\n    private static let text = ###\"\"\"\n" + lines[1] + "\n\"\"\"###\n}\n").write(to: out, atomically: true, encoding: .utf8)
+    }
 }
