@@ -15,7 +15,7 @@ cp "$D/shots/details-light.png" docs/images/window-light.png
 # Only the part each picture is about. Sizes are in pixels, at two per point.
 crop() { sips -c "$2" "$1" --cropOffset "$4" "$3" "$D/shots/$5.png" --out "docs/images/$6.png" >/dev/null; }  # width height x y from to
 crop 620 790 1664 142 details-changed changed
-crop 1620 1005 632 142 search search
+crop 1620 1225 632 142 search-containers search
 crop 1620 380 632 142 telemetry telemetry
 rsvg-convert -w 256 -h 256 Resources/Icon/AppIcon.svg -o docs/images/icon.png
 echo "rebuilt docs/images"

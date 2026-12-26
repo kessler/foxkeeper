@@ -32,9 +32,9 @@ own copy of Firefox. The few that can't be shared are explained when you search 
 still follows the rest.
 
 **The about:config names are one click away.** The details panel shows where to find a setting in Firefox and what it's called
-internally. Search finds it by either name, and covers everything in about:config too.
+internally. Search finds it by either name, covers everything in about:config, and tells you why something can't be shared.
 
-<p align="center"><img src="docs/images/search.png" width="760" alt="Searching for “tab” finds managed settings, and ones that are still left to Firefox"></p>
+<p align="center"><img src="docs/images/search.png" width="760" alt="Searching for “containers” finds the settings from Firefox's settings pages, more in about:config, and an explanation of what can't be shared"></p>
 
 <table>
 <tr>
